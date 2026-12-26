@@ -54,14 +54,17 @@ You pick a mode and forget about it:
 | Game | games and benchmarks, full CPU and GPU power | about 110 W | 4.6 GHz | 91-92 °C |
 
 These are my own measurements on an i9-13950HX with an RTX 4090, with a steady load. Short spikes go higher, and yours will
-differ a bit.
+differ a bit. The "max" next to the CPU watts in the window is the limit for such a short spike: 40 W in Quiet, 90 W in Auto,
+95 W in Work and 115 W in Game.
 
 - Auto stays quiet and raises the power by itself when the CPU or GPU is busy for more than 10 seconds.
 - The fans react to heat in every mode. At 84 °C they speed up, at 90 °C (83 °C for the GPU) they go to full speed at once,
   and they calm down when the laptop has cooled. If the CPU still stays at 95 °C, the app cuts the power for a while.
 - You can switch the fans to full speed by hand in any mode, and choose one of three GPU power levels.
-- The window shows load, watts, clocks, temperatures and fan speed. The graph keeps the last 10 minutes and shows the peak temperatures,
-  so you can run a benchmark and look at the result afterwards.
+- The window shows load, temperature, watts and clocks of the CPU and the GPU, and the fan speed. The graph keeps the load of the
+  last 10 minutes with the peak temperatures under it, so you can run a benchmark and look at the result afterwards.
+- If something needs attention, a short message appears in the window: the laptop is hot, it runs on battery, or another program
+  changes the mode.
 - Work goes back to Auto after about 10 calm minutes. It also gives compilers normal priority.
 - English and Russian. It follows the Windows language, or you can choose in the tray menu.
 
