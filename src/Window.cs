@@ -13,7 +13,7 @@ using Microsoft.Win32;
 
 namespace BladeBoss
 {
-    struct Sample { public int Cpu, Gpu, CpuTemp, GpuTemp; public double CpuWatts, GpuWatts; }
+    struct Sample { public int Cpu, Gpu, CpuTemp, GpuTemp, Fan; public double CpuWatts, GpuWatts; }
 
     // What the window shows; filled by Tray every tick.
     sealed class View
@@ -217,20 +217,20 @@ namespace BladeBoss
             Say(g, name, 14, true, c, new RectangleF(x + 14, 85, Col - 28, 20), StringAlignment.Near);
             Say(g, percent < 0 ? "—" : percent + "%", 33, true, Color.White, new RectangleF(x + 14, 106, 88, 44), StringAlignment.Near);
             if (temp > 0) Say(g, temp + "°C", 21, true, temp >= 90 ? Red : Color.White, new RectangleF(x + 102, 110, Col - 116, 40), StringAlignment.Far);
-            Row(g, x, 158, watts, "0", L.T("W", "Вт"), maxWatts);
-            Row(g, x, 183, ghz, "0.0", L.T("GHz", "ГГц"), maxGhz);
+            Row(g, x, 158, watts, "0", L.T("W", "Вт"), L.T("avg ", "сред. "), maxWatts); // usual power under load, not a limit
+            Row(g, x, 183, ghz, "0.0", L.T("GHz", "ГГц"), L.T("max ", "до "), maxGhz);
             Fill(g, Edge, new RectangleF(x, r.Bottom - 5, Col, 5));
             if (percent > 0) Fill(g, c, new RectangleF(x, r.Bottom - 5, Col * Math.Min(percent, 100) / 100f, 5));
         }
 
-        // Three fixed columns: number, unit, limit. Only the digits change, nothing moves.
-        void Row(Graphics g, int x, int y, double now, string format, string unit, double max)
+        // Three fixed columns: number, unit, usual value or limit. Only the digits change, nothing moves.
+        void Row(Graphics g, int x, int y, double now, string format, string unit, string word, double max)
         {
             if (now < 0) return;
             IFormatProvider f = System.Globalization.CultureInfo.GetCultureInfo(L.Ru ? "ru-RU" : "en-US");
             Say(g, now.ToString(format, f), 17, true, Color.White, new RectangleF(x + 14, y, 32, 22), StringAlignment.Near);
             Say(g, unit, 15, false, Dim, new RectangleF(x + 47, y, 32, 22), StringAlignment.Near);
-            if (max > 0) Say(g, L.T("max ", "до ") + max.ToString(format, f), 15, false, Dim, new RectangleF(x + 90, y, Col - 104, 22), StringAlignment.Far);
+            if (max > 0) Say(g, word + max.ToString(format, f), 15, false, Dim, new RectangleF(x + 90, y, Col - 104, 22), StringAlignment.Far);
         }
 
         // Ten minutes of load, long enough to look at a benchmark after it ends, and the hottest moment of the same period.
@@ -244,11 +244,39 @@ namespace BladeBoss
             for (int i = 1; i < 5; i++) Fill(g, Net, new RectangleF(plot.X + plot.Width * i / 5f, plot.Y, 1, plot.Height)); // two minutes
             Line(g, plot, Blue, false);
             Line(g, plot, Green, true);
+            FanLine(g, plot, r);
             Frame(g, Edge, plot);
             int cpu = 0, card = 0;
             foreach (Sample x in v.History) { cpu = Math.Max(cpu, x.CpuTemp); card = Math.Max(card, x.GpuTemp); }
             if (cpu > 0) Say(g, L.T("CPU peak ", "Пик процессора ") + cpu + "°C", 14, true, Green, new RectangleF(r.X + 14, r.Y + 121, 170, 22), StringAlignment.Near);
             if (card > 0) Say(g, L.T("GPU peak ", "Пик видеокарты ") + card + "°C", 14, true, Blue, new RectangleF(r.Right - 184, r.Y + 121, 170, 22), StringAlignment.Far);
+        }
+
+        // Fan speed on top of the load, white dashes: the top of the graph is full speed. Laptops that don't report it have no line.
+        void FanLine(Graphics g, Rectangle r, Rectangle card)
+        {
+            const float Full = 5000;
+            int n = v.History.Count; bool any = false;
+            using (Pen p = new Pen(Color.FromArgb(225, 255, 255, 255), 1.5f))
+            {
+                p.DashPattern = new float[] { 3, 2 }; p.LineJoin = LineJoin.Round;
+                List<PointF> part = new List<PointF>();
+                for (int i = 0; i <= n; i++)
+                {
+                    if (i < n && v.History[i].Fan >= 0)
+                    {
+                        any = true;
+                        part.Add(new PointF(r.Right - (n - 1 - i) * r.Width / (float)(Tray.HistoryPoints - 1), r.Bottom - 1 - Math.Min(1, v.History[i].Fan / Full) * (r.Height - 3)));
+                        continue;
+                    }
+                    if (part.Count > 1) g.DrawLines(p, part.ToArray());
+                    part.Clear();
+                }
+                if (!any) return;
+                string word = L.T("fans", "вентиляторы"); int width = L.Ru ? 86 : 32;
+                g.DrawLine(p, card.Right - 14 - width - 28, card.Y + 19, card.Right - 14 - width - 6, card.Y + 19);
+                Say(g, word, 14, false, Color.White, new RectangleF(card.Right - 14 - width, card.Y + 8, width, 20), StringAlignment.Far);
+            }
         }
 
         void Line(Graphics g, Rectangle r, Color c, bool cpu)
@@ -358,6 +386,12 @@ namespace BladeBoss
             panel.Place(SavedPlace());
             IntPtr force = panel.Handle; // BeginInvoke below needs a real window
             ThreadPool.RegisterWaitForSingleObject(show, delegate { panel.BeginInvoke((Action)Open); }, null, -1, false);
+
+            foreach (Mode each in Enum.GetValues(typeof(Mode))) // blade-cli modes switches the running program
+            {
+                Mode m = each;
+                ThreadPool.RegisterWaitForSingleObject(new EventWaitHandle(false, EventResetMode.AutoReset, "BladeBoss.Mode." + m), delegate { panel.BeginInvoke((Action)delegate { Choose(m); }); }, null, -1, false);
+            }
 
             SystemEvents.PowerModeChanged += OnPower;
             timer.Interval = TickSeconds * 1000;
@@ -566,6 +600,7 @@ namespace BladeBoss
             Refresh(load);
             Sample p = new Sample();
             p.Cpu = load; p.Gpu = view.GpuLoad; p.CpuWatts = view.Watts; p.GpuWatts = view.GpuWatts;
+            p.Fan = view.Fan1 < 0 && view.Fan2 < 0 ? -1 : Math.Max(view.Fan1, view.Fan2);
             p.CpuTemp = Math.Max(hotCpu, view.Temp); p.GpuTemp = Math.Max(hotGpu, view.GpuTemp);
             hotCpu = hotGpu = 0;
             view.History.Add(p);
@@ -626,7 +661,7 @@ namespace BladeBoss
             if (speed != null) try { view.Ghz = speed.NextValue() * baseGhz / 100; } catch (Exception) { view.Ghz = -1; }
             int cap = measured ? 0 : Profile.Of(mode, false, 0, 0).CapP;
             view.MaxGhz = !mains ? -1 : measured ? Profile.Ghz(mode) : cap > 0 ? cap / 1000.0 : -1;
-            view.MaxWatts = !mains || !measured ? -1 : Profile.Watts(mode); // what the mode holds, like the graphics card's number
+            view.MaxWatts = !mains || !measured ? -1 : Profile.Watts(mode); // usual power under a full load, not a limit: it depends on the task
             panel.Invalidate();
         }
 

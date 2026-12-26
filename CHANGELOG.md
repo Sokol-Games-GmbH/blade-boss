@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.2
+
+- The number next to the watts now says "avg": it is the usual power under load, not a limit. The clock keeps "max"
+- The graph shows the fan speed as a white dashed line
+- New check for developers: `blade-cli modes` loads every mode and compares it with the numbers in the window
+
 ## 1.1.1
 
 - Game keeps its clock: the overheat cut waits for 98 °C instead of 95 °C
