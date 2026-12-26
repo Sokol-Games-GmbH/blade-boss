@@ -11,15 +11,16 @@ It has the main power and fan controls in one window, it's free, and the whole p
 
 ## Why we made it
 
-Every Razer Blade owner knows how hot these laptops get. They are very powerful machines in a thin body.
+We are game developers at Sokol Games. We use Razer Blade laptops a lot and we love them, but they really do run hot.
 
-The developer of Blade Boss at Sokol Games has used Razer Blades for many years and likes them a lot. His Blade 16 with an
-RTX 4090 overheated until its vapor chamber failed, the part that carries the heat away from the CPU and the GPU. Replacing it
-turned out to be practically impossible, so he bought another Blade 16.
+One of our leads had a Blade 16 with an RTX 4090. It overheated and died: the vapor chamber failed, the part that carries the
+heat away from the CPU and the GPU. Anyone who has faced this knows that a new vapor chamber for these laptops is almost
+impossible to find, so we couldn't repair it. The RTX 5090 models have the same problem, they run very hot too.
 
-To keep the new one cool he needed two programs: ThrottleStop for undervolting, and Razer Synapse to limit the power in games
-and at work. We wanted something simpler, so we made one small program that manages the power and the fans, with sensible
-limits for work and for games. It's free for everyone.
+We used to keep them cool with two programs: ThrottleStop for undervolting, and Razer Synapse to limit the power in games and at
+work. Then we made one small program of our own that manages the power and the fans, with sensible limits for work and for games.
+
+We are releasing it for free, just for the community, for enthusiasts like us who use these laptops and like them.
 
 ## How to start
 
