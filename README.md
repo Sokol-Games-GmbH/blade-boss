@@ -13,12 +13,16 @@ It's one exe file. Download it, double-click it, and a green fan appears next to
 
 ## Why I made it
 
-I have owned several Razer Blades over the last few years. My Razer Blade 16 with an RTX 4090 died from overheating, and that
-was a painful loss. I still bought the same laptop again, because I like it. This time I watch the temperature and don't let
-it overheat.
+I have owned several Razer Blades over the last few years, and I like them a lot. Then my Blade 16 with an RTX 4090 overheated,
+and its vapor chamber failed. That is the flat copper part that carries the heat away from the CPU and the GPU, and without it
+the laptop can't cool itself.
 
-For that I had to limit the cores and keep two programs running just to get the power settings right. So I wrote one program
-with only the functions I need. It works well on my laptop, so I'm sharing it with everyone who has the same problem.
+Finding a new vapor chamber for the 4090 model turned out to be practically impossible. I tried to rework the old one, but in the
+end I bought a second laptop, the same model with the same RTX 4090, used and working. I'm very happy with it.
+
+It taught me one thing: if you want a laptop like this to last, you have to watch its temperature. For that I had to limit the
+cores and keep two programs running just to get the power settings right. So I wrote one program with only the functions I need.
+It works well on my laptop, so I'm sharing it for free with everyone who has the same problem.
 
 ## How to start
 
