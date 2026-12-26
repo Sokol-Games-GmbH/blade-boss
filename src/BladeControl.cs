@@ -6,6 +6,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Net;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
@@ -38,7 +39,18 @@ namespace BladeControl
         const string Hw = @"HKEY_LOCAL_MACHINE\HARDWARE\DESCRIPTION\System\";
         static string Reg(string key, string name) { return Convert.ToString(Registry.GetValue(Hw + key, name, "")).Trim(); }
         public static string Sku { get { return Reg("BIOS", "SystemSKU"); } }
-        public static bool Supported { get { return Sku.StartsWith("RZ09-0483"); } }
+        // Model number, USB id of the controller, year. The first one is measured and used by the author. For the others owners report
+        // that the same commands work (razer-ctl, its fork by blauzim, issue 19), but nobody has checked them with this program.
+        static readonly string[][] Known = {
+            new string[] { "RZ09-0483", "029F", "2023" }, new string[] { "RZ09-0510", "02B7", "2024" },
+            new string[] { "RZ09-0421", "028A", "2022" }, new string[] { "RZ09-0423", "028B", "2022" } };
+        static string[] Row { get { string sku = Sku; foreach (string[] k in Known) if (sku.StartsWith(k[0])) return k; return null; } }
+        public static bool Tested { get { return Row == Known[0]; } }
+        public static bool Untested { get { return Row != null && Row != Known[0]; } }
+        public static bool Agreed; // the owner of an untested laptop said yes, and its controller answers as expected
+        public static bool Supported { get { return Tested || (Untested && Agreed); } }
+        public static string Pid { get { return Row[1]; } }
+        public static string Refusal = null;
         public static string Model
         {
             get
@@ -46,7 +58,7 @@ namespace BladeControl
                 string m = Reg("BIOS", "SystemProductName");
                 int i = m.IndexOf(" - RZ");
                 if (i > 0) m = m.Substring(0, i);
-                return "Razer " + m + (Supported ? " 2023" : "");
+                return "Razer " + m + (Row != null ? " " + Row[2] : "");
             }
         }
         public static string Cpu
@@ -60,7 +72,100 @@ namespace BladeControl
         }
     }
 
-    enum Mode { Quiet, Auto, Build, Max }
+    // Asks GitHub for the newest release. It only looks: the user downloads and replaces the program himself.
+    static class Updates
+    {
+        public const string Page = "https://github.com/Sokol-Games-GmbH/blade-control/releases/latest";
+        public static string Api = "https://api.github.com/repos/Sokol-Games-GmbH/blade-control/releases/latest"; // not const: tests replace it
+
+        public static string Latest() // "" = the answer makes no sense; throws when GitHub can't be reached
+        {
+            ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072; // TLS 1.2, not on by default in this .NET
+            HttpWebRequest r = (HttpWebRequest)WebRequest.Create(Api);
+            r.UserAgent = "BladeControl/" + App.Version; r.Accept = "application/vnd.github+json";
+            r.Timeout = r.ReadWriteTimeout = 10000;
+            using (WebResponse a = r.GetResponse())
+            using (StreamReader t = new StreamReader(a.GetResponseStream(), Encoding.UTF8)) return Parse(t.ReadToEnd());
+        }
+        public static string Parse(string json)
+        {
+            System.Text.RegularExpressions.Match m = System.Text.RegularExpressions.Regex.Match(json, "\"tag_name\"\\s*:\\s*\"v?(\\d+\\.\\d+\\.\\d+)\"");
+            return m.Success ? m.Groups[1].Value : "";
+        }
+        public static bool Newer(string found, string mine)
+        {
+            Version a, b;
+            return Version.TryParse(found, out a) && Version.TryParse(mine, out b) && a > b;
+        }
+    }
+
+    // The fan: exe icon (assets/blade-control.ico, made by `blade-cli icon`) and tray icon, where the colour shows the state.
+    static class Logo
+    {
+        static System.Drawing.PointF At(float c, float r, double deg) { return new System.Drawing.PointF((float)(c + r * Math.Cos(deg * Math.PI / 180)), (float)(c + r * Math.Sin(deg * Math.PI / 180))); }
+
+        public static System.Drawing.Bitmap Draw(int size, System.Drawing.Color color)
+        {
+            System.Drawing.Bitmap b = new System.Drawing.Bitmap(size, size);
+            float c = size / 2f, r = size / 2f - size / 64f;
+            int blades = size < 40 ? 5 : 7; double step = 360.0 / blades;
+            using (System.Drawing.Graphics g = System.Drawing.Graphics.FromImage(b))
+            using (System.Drawing.SolidBrush paint = new System.Drawing.SolidBrush(color), black = new System.Drawing.SolidBrush(System.Drawing.Color.FromArgb(10, 10, 10)))
+            {
+                g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                g.FillEllipse(black, c - r, c - r, 2 * r, 2 * r);
+                float inner = r * 0.30f, outer = r * 0.88f;
+                for (int i = 0; i < blades; i++)
+                    using (System.Drawing.Drawing2D.GraphicsPath p = new System.Drawing.Drawing2D.GraphicsPath())
+                    {
+                        double a = i * step - 90, turn = 38, wide = step * 0.66;
+                        p.AddBezier(At(c, inner, a), At(c, r * 0.52f, a - 6), At(c, r * 0.74f, a + 8), At(c, outer, a + turn));
+                        p.AddArc(c - outer, c - outer, 2 * outer, 2 * outer, (float)(a + turn), (float)wide);
+                        p.AddBezier(At(c, outer, a + turn + wide), At(c, r * 0.70f, a + 8 + wide), At(c, r * 0.52f, a - 6 + wide), At(c, inner, a + wide));
+                        p.CloseFigure();
+                        g.FillPath(paint, p);
+                    }
+                float hub = r * 0.17f;
+                g.FillEllipse(paint, c - hub, c - hub, 2 * hub, 2 * hub);
+            }
+            return b;
+        }
+
+        static void WriteDib(Stream s, System.Drawing.Bitmap b)
+        {
+            BinaryWriter w = new BinaryWriter(s); int n = b.Width;
+            w.Write(40); w.Write(n); w.Write(2 * n); w.Write((short)1); w.Write((short)32); for (int i = 0; i < 6; i++) w.Write(0);
+            for (int y = n - 1; y >= 0; y--) for (int x = 0; x < n; x++) w.Write(b.GetPixel(x, y).ToArgb());
+            w.Write(new byte[(n + 31) / 32 * 4 * n]); // the old 1-bit mask, unused with alpha
+            w.Flush();
+        }
+
+        public static void SaveIcon(string file)
+        {
+            int[] sizes = { 16, 20, 24, 32, 40, 48, 64, 256 };
+            List<byte[]> pictures = new List<byte[]>();
+            foreach (int n in sizes)
+                using (System.Drawing.Bitmap b = Draw(n, System.Drawing.Color.FromArgb(68, 214, 44)))
+                using (MemoryStream m = new MemoryStream())
+                {
+                    if (n == 256) b.Save(m, System.Drawing.Imaging.ImageFormat.Png); else WriteDib(m, b); // many programs read only big sizes as png
+                    pictures.Add(m.ToArray());
+                }
+            using (BinaryWriter w = new BinaryWriter(File.Create(file)))
+            {
+                w.Write((short)0); w.Write((short)1); w.Write((short)sizes.Length);
+                int at = 6 + 16 * sizes.Length;
+                for (int i = 0; i < sizes.Length; i++)
+                {
+                    w.Write((byte)sizes[i]); w.Write((byte)sizes[i]); w.Write((short)0); w.Write((short)1); w.Write((short)32); // 256 is written as 0
+                    w.Write(pictures[i].Length); w.Write(at); at += pictures[i].Length;
+                }
+                foreach (byte[] p in pictures) w.Write(p);
+            }
+        }
+    }
+
+    enum Mode { Quiet, Auto, Work, Game }
 
     static class Native
     {
@@ -123,13 +228,28 @@ namespace BladeControl
         [DllImport("nvml.dll")] public static extern int nvmlDeviceGetPowerUsage(IntPtr d, out uint mw);
         [DllImport("nvml.dll")] public static extern int nvmlDeviceGetUtilizationRates(IntPtr d, out GpuUse u);
         [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+        [DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr c);
+        [DllImport("user32.dll")] static extern IntPtr MonitorFromPoint(System.Drawing.Point p, uint flags);
+        [DllImport("shcore.dll")] static extern int GetDpiForMonitor(IntPtr m, int type, out uint x, out uint y);
+        // Every screen has its own scale. Without this Windows stretches a picture made for the main screen, and the text is blurred.
+        public static void KnowEveryScreen()
+        {
+            try { if (SetProcessDpiAwarenessContext(new IntPtr(-4))) return; } catch (EntryPointNotFoundException) { }
+            SetProcessDPIAware();
+        }
+        public static float ScaleAt(System.Drawing.Point p)
+        {
+            uint x, y;
+            try { if (GetDpiForMonitor(MonitorFromPoint(p, 2), 0, out x, out y) == 0) return x / 96f; } catch (Exception) { }
+            using (System.Drawing.Graphics g = System.Drawing.Graphics.FromHwnd(IntPtr.Zero)) return g.DpiX / 96f;
+        }
         [DllImport("user32.dll")] public static extern bool DestroyIcon(IntPtr h);
     }
 
     // One request = one 90-byte feature report (plus report id) and its answer.
     sealed class Laptop : IDisposable
     {
-        const ushort Vid = 0x1532, Pid = 0x029F;
+        const ushort Vid = 0x1532;
         const int ReportLen = 91;
         readonly SafeFileHandle handle;
         // The controller answers a repeated id from its memory without doing the work,
@@ -141,10 +261,10 @@ namespace BladeControl
 
         public static Laptop Open()
         {
-            if (!Machine.Supported) throw new InvalidOperationException(L.T("this is not a Razer Blade 16 2023", "это не Razer Blade 16 2023"));
+            if (!Machine.Supported) throw new InvalidOperationException(Machine.Refusal ?? L.T("this laptop is not supported", "этот ноутбук не поддерживается"));
             foreach (string path in HidPaths())
             {
-                if (path.IndexOf("vid_1532&pid_029f", StringComparison.OrdinalIgnoreCase) < 0) continue;
+                if (path.IndexOf("vid_1532&pid_" + Machine.Pid, StringComparison.OrdinalIgnoreCase) < 0) continue;
                 SafeFileHandle h = Native.CreateFile(path, 0, 3, IntPtr.Zero, 3, 0, IntPtr.Zero);
                 if (h.IsInvalid) { h.Dispose(); continue; }
                 if (FeatureLength(h) == ReportLen) return new Laptop(h);
@@ -157,7 +277,7 @@ namespace BladeControl
         {
             Native.HidAttr a = new Native.HidAttr();
             a.Size = Marshal.SizeOf(typeof(Native.HidAttr));
-            if (!Native.HidD_GetAttributes(h, ref a) || a.Vid != Vid || a.Pid != Pid) return 0;
+            if (!Native.HidD_GetAttributes(h, ref a) || a.Vid != Vid || a.Pid != Convert.ToInt32(Machine.Pid, 16)) return 0;
             IntPtr p;
             if (!Native.HidD_GetPreparsedData(h, out p)) return 0;
             try { Native.HidCaps c; Native.HidP_GetCaps(p, out c); return c.FeatureLen; }
@@ -264,6 +384,15 @@ namespace BladeControl
         public int[] GetTemps() { byte[] r = Send(0x0D85, 0, 0, 0); return new int[] { r[1], r[2] }; } // CPU, GPU, degrees C
         public int GetFanRpm(byte zone) { return Send(0x0D88, 0, zone, 0, 0)[2] * 100; }
 
+        // Reads only. An untested laptop must answer every question this program relies on, otherwise nothing is written to it.
+        public bool Plausible()
+        {
+            int[] t = GetTemps();
+            if (t[0] < 15 || t[0] > 110) return false;
+            for (byte z = 1; z <= 2; z++) if (GetFanRpm(z) > 7000 || GetPerf(z)[0] > 7 || GetPerf(z)[1] > 1) return false;
+            return GetBoost(1) <= 4 && GetBoost(2) <= 2 && Send(0x078F, 0)[0] <= 2;
+        }
+
         public bool Holds(Profile w)
         {
             if (GetFanMax() != w.Fan) return false;
@@ -309,11 +438,11 @@ namespace BladeControl
     {
         public byte Perf, Cpu, Gpu; public bool Best, Saver, Fan; public int Rpm, CapP, CapE; // caps in MHz, 0 = none
         // Limits measured with tools/limits.sh: steady and short-term CPU power, fastest core.
-        public static int Watts(Mode m) { return m == Mode.Quiet ? 30 : m == Mode.Auto ? 60 : m == Mode.Build ? 85 : 110; }
-        public static int PeakWatts(Mode m) { return m == Mode.Quiet ? 40 : m == Mode.Auto ? 90 : m == Mode.Build ? 95 : 115; }
-        public static double Ghz(Mode m) { return m == Mode.Quiet ? 3.2 : m == Mode.Auto ? 4.0 : m == Mode.Build ? 4.4 : 4.6; }
+        public static int Watts(Mode m) { return m == Mode.Quiet ? 30 : m == Mode.Auto ? 60 : m == Mode.Work ? 85 : 110; }
+        public static int PeakWatts(Mode m) { return m == Mode.Quiet ? 40 : m == Mode.Auto ? 90 : m == Mode.Work ? 95 : 115; }
+        public static double Ghz(Mode m) { return m == Mode.Quiet ? 3.2 : m == Mode.Auto ? 4.0 : m == Mode.Work ? 4.4 : 4.6; }
         public static int GpuWatts(Mode m, int level) { return m == Mode.Quiet ? 120 : level == 0 ? 125 : level == 1 ? 135 : 145; } // steady, full load
-        public static byte DefaultGpu(Mode m) { return m == Mode.Max ? (byte)2 : m == Mode.Auto ? (byte)1 : (byte)0; }
+        public static byte DefaultGpu(Mode m) { return m == Mode.Game ? (byte)2 : m == Mode.Auto ? (byte)1 : (byte)0; }
 
         // gpu: 0 low, 1 middle, 2 high; caps the peak power of the graphics card, silent mode has its own cap
         public const int FastRpm = 4200;
@@ -331,8 +460,8 @@ namespace BladeControl
         {
             Profile p = Of(m, boosted, gpu);
             // One busy core at 4.8 GHz takes 51-54 W and jumps past 90 C; at 4.0 GHz it is 32 W (tools/limits.sh).
-            p.CapP = m == Mode.Quiet ? 3200 : m == Mode.Auto ? 4000 : m == Mode.Build ? 4400 : 4600; // one core without a cap: 5.3 GHz, up to 79 W and 96 C
-            p.CapE = m == Mode.Build ? 3700 : 0; // full load: 86 W instead of 110 W for 8% of speed (tools/caps.sh)
+            p.CapP = m == Mode.Quiet ? 3200 : m == Mode.Auto ? 4000 : m == Mode.Work ? 4400 : 4600; // one core without a cap: 5.3 GHz, up to 79 W and 96 C
+            p.CapE = m == Mode.Work ? 3700 : 0; // full load: 86 W instead of 110 W for 8% of speed (tools/caps.sh)
             if (cooling == 0) return p;
             if (cooling == 1) p.Rpm = FastRpm; else p.Fan = true;
             if (p.Perf == 5) { p.Perf = 4; p.Cpu = 0; p.Gpu = 0; }
@@ -432,6 +561,19 @@ namespace BladeControl
             if (!On && high >= UpSeconds) { On = true; low = 0; }
             else if (On && low >= DownSeconds) { On = false; high = 0; }
             return On != before;
+        }
+    }
+
+    // Work mode ends by itself after ten calm minutes. Any heavy job holds it, a rare spike does not.
+    sealed class WorkTimer
+    {
+        public const int IdleSeconds = 600;
+        int calm;
+        public void Reset() { calm = 0; }
+        public bool Step(bool building, int load, int seconds) // true = time to leave
+        {
+            calm = building ? 0 : load >= AutoBoost.DownLoad ? Math.Max(0, calm - 2 * seconds) : calm + seconds;
+            return calm >= IdleSeconds;
         }
     }
 
@@ -590,7 +732,7 @@ namespace BladeControl
                 Process self = Process.GetCurrentProcess();
                 self.PriorityClass = ProcessPriorityClass.High;
                 Native.SetProcessInformation(self.Handle, 4, new int[] { 1, 1, 0 }, 12);
-                Native.SetProcessDPIAware();
+                Native.KnowEveryScreen();
                 Application.EnableVisualStyles();
                 Application.Run(new Tray(show, a.Length == 0 || a[0] != "--tray"));
             }
@@ -602,12 +744,14 @@ namespace BladeControl
         static int Cli(string[] a)
         {
             Console.OutputEncoding = new UTF8Encoding(false);
+            Machine.Agreed = true; // a developer tool: every command is typed by hand
             string c = a.Length > 0 ? a[0] : "status";
             try
             {
                 if (c == "burn") { Burn(int.Parse(a[1]), a.Length > 2 && a[2] == "hiqos"); return 0; }
                 if (c == "version") { Console.WriteLine(App.Version); return 0; }
                 if (c == "selftest") return SelfTest();
+                if (c == "icon") { Logo.SaveIcon(a[1]); return 0; }
                 if (c == "child") // is the setting inherited by child processes?
                 {
                     int[] st = { 1, 1, 0 };
@@ -625,7 +769,7 @@ namespace BladeControl
                 }
                 using (Laptop l = Laptop.Open())
                 {
-                    if (c == "set") { Mode m = (Mode)Enum.Parse(typeof(Mode), a[1], true); Power.Apply(l, Profile.Of(m, a.Length > 2 || m == Mode.Build || m == Mode.Max, Profile.DefaultGpu(m), 0)); }
+                    if (c == "set") { Mode m = (Mode)Enum.Parse(typeof(Mode), a[1], true); Power.Apply(l, Profile.Of(m, a.Length > 2 || m == Mode.Work || m == Mode.Game, Profile.DefaultGpu(m), 0)); }
                     else if (c == "raw")
                     {
                         Profile w = new Profile(); w.Perf = byte.Parse(a[1]);
@@ -664,7 +808,7 @@ namespace BladeControl
                         Console.WriteLine(a[1] + ": " + BitConverter.ToString(l.Read(Convert.ToInt32(a[1], 16), x), 0, 12));
                         return 0;
                     }
-                    else if (c != "status") { Console.WriteLine("status | set quiet|auto|build|max [boost] | raw perf [cpu gpu] | burn seconds | selftest"); return 2; }
+                    else if (c != "status") { Console.WriteLine("status | set quiet|auto|work|game [boost] | raw perf [cpu gpu] | burn seconds | selftest"); return 2; }
                     Console.WriteLine(l.Describe() + " overlay=" + Power.Overlay() + " mains=" + Power.OnMains);
                 }
                 return 0;
@@ -737,15 +881,15 @@ namespace BladeControl
             Check("calm auto stays balanced with any gpu level", q.Perf == 0 && Profile.Of(Mode.Auto, false, 2, 0).Perf == 0);
             q = Profile.Of(Mode.Auto, true, 0, 0);
             Check("auto under load takes the chosen gpu level", q.Perf == 4 && q.Cpu == 2 && q.Gpu == 0 && q.Best);
-            q = Profile.Of(Mode.Build, true, 2, 0);
-            Check("a build takes the chosen gpu level", q.Perf == 4 && q.Cpu == 3 && q.Gpu == 2 && q.Best);
+            q = Profile.Of(Mode.Work, true, 2, 0);
+            Check("work takes the chosen gpu level", q.Perf == 4 && q.Cpu == 3 && q.Gpu == 2 && q.Best);
             Check("quiet ignores the gpu level", Profile.Of(Mode.Quiet, false, 2, 0).Perf == 5);
             q = Profile.Of(Mode.Quiet, false, 2, 2);
             Check("full fans in quiet: custom, lowest power", q.Fan && q.Perf == 4 && q.Cpu == 0 && q.Gpu == 0 && q.Saver);
             q = Profile.Of(Mode.Auto, false, 2, 2);
             Check("full fans in calm auto keep its cpu power", q.Fan && q.Perf == 4 && q.Cpu == 1 && q.Gpu == 2 && !q.Best);
-            q = Profile.Of(Mode.Build, true, 0, 2);
-            Check("full fans do not change a build", q.Fan && q.Perf == 4 && q.Cpu == 3 && q.Gpu == 0);
+            q = Profile.Of(Mode.Work, true, 0, 2);
+            Check("full fans do not change work", q.Fan && q.Perf == 4 && q.Cpu == 3 && q.Gpu == 0);
             FanGuard g = new FanGuard();
             Check("one reading of 90 C gives full speed at once", g.Step(90, 60, 1) && g.Level == 2);
             for (int i = 0; i < 19; i++) g.Step(80, 60, 1);
@@ -766,11 +910,24 @@ namespace BladeControl
             Check("5 s of 96 C cuts it", g.Step(96, 60, 1) && g.Trim);
             for (int i = 0; i < 29; i++) g.Step(80, 60, 1);
             Check("and it returns after 30 s below 82 C", g.Trim && g.Step(80, 60, 1) && !g.Trim);
-            Check("the cut never raises a cap", Profile.Of(Mode.Quiet, false, 0, 2).Trimmed().CapP == 3200 && Profile.Of(Mode.Max, true, 2, 2).Trimmed().CapP == 4000);
+            Check("the cut never raises a cap", Profile.Of(Mode.Quiet, false, 0, 2).Trimmed().CapP == 3200 && Profile.Of(Mode.Game, true, 2, 2).Trimmed().CapP == 4000);
             g = new FanGuard(); g.Step(95, 60, 1);
             Check("no reading changes nothing", !g.Step(-1, 0, 1) && g.Level == 2);
             Profile f = Profile.Of(Mode.Quiet, false, 0, 1);
             Check("fast fans in quiet: custom, lowest power, fixed speed", f.Perf == 4 && f.Cpu == 0 && f.Rpm == Profile.FastRpm && !f.Fan && f.CapP == 3200);
+            WorkTimer h = new WorkTimer(); bool left = false;
+            for (int i = 0; i < 1800; i++) left |= h.Step(false, 70, 2);
+            Check("an hour of load that is not a build keeps work mode", !left);
+            for (int i = 0; i < 299; i++) left |= h.Step(false, 10, 2);
+            Check("598 s of calm keep it", !left);
+            Check("600 s of calm end it", h.Step(false, 10, 2));
+            h.Reset(); for (int i = 0; i < 1000; i++) left |= h.Step(i % 10 == 0, 10, 2);
+            Check("a running build restarts the countdown", !left);
+            for (int i = 0; i < 500; i++) left |= h.Step(false, i % 10 == 0 ? 90 : 10, 2);
+            Check("rare spikes do not hold it", left);
+            Check("1.10.0 is newer than 1.9.0", Updates.Newer("1.10.0", "1.9.0"));
+            Check("the same, an older and a broken version are not updates", !Updates.Newer("1.0.0", "1.0.0") && !Updates.Newer("0.9.9", "1.0.0") && !Updates.Newer("", "1.0.0"));
+            Check("the release answer is read", Updates.Parse("{\"url\":\"x\",\"tag_name\": \"v1.2.3\",\"body\":\"\\\"tag_name\\\":\\\"v9.9.9\\\"\"}") == "1.2.3" && Updates.Parse("<html>") == "");
             BuildWatch w = new BuildWatch();
             for (int i = 0; i < 50; i++) w.Step(8, false, 2);
             Check("load without build tools is not a build", !w.Active);
