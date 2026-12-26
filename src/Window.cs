@@ -252,28 +252,30 @@ namespace BladeBoss
             if (card > 0) Say(g, L.T("GPU peak ", "Пик видеокарты ") + card + "°C", 14, true, Blue, new RectangleF(r.Right - 184, r.Y + 121, 170, 22), StringAlignment.Far);
         }
 
-        // Fan speed on top of the load, white dashes: the top of the graph is full speed. Laptops that don't report it have no line.
+        // Calm fans lie low: 2500 rpm is the lowest grid line, 5000 is the top.
+        static float FanHeight(int rpm) { return rpm < 2500 ? rpm / 2500f * 0.25f : Math.Min(1, 0.25f + (rpm - 2500) / 2500f * 0.75f); }
+
+        // Fan speed on top of the load, white dots. Laptops that don't report it have no line.
         void FanLine(Graphics g, Rectangle r, Rectangle card)
         {
-            const float Full = 5000;
             int n = v.History.Count; bool any = false;
-            using (Pen p = new Pen(Color.FromArgb(225, 255, 255, 255), 1.5f))
+            using (Pen p = new Pen(Color.White, 2))
             {
-                p.DashPattern = new float[] { 3, 2 }; p.LineJoin = LineJoin.Round;
+                p.DashPattern = new float[] { 0.1f, 2 }; p.DashCap = DashCap.Round; p.LineJoin = LineJoin.Round;
                 List<PointF> part = new List<PointF>();
                 for (int i = 0; i <= n; i++)
                 {
                     if (i < n && v.History[i].Fan >= 0)
                     {
                         any = true;
-                        part.Add(new PointF(r.Right - (n - 1 - i) * r.Width / (float)(Tray.HistoryPoints - 1), r.Bottom - 1 - Math.Min(1, v.History[i].Fan / Full) * (r.Height - 3)));
+                        part.Add(new PointF(r.Right - (n - 1 - i) * r.Width / (float)(Tray.HistoryPoints - 1), r.Bottom - 1 - FanHeight(v.History[i].Fan) * (r.Height - 3)));
                         continue;
                     }
                     if (part.Count > 1) g.DrawLines(p, part.ToArray());
                     part.Clear();
                 }
                 if (!any) return;
-                string word = L.T("fans", "вентиляторы"); int width = L.Ru ? 86 : 32;
+                string word = L.T("Fans", "Вентиляторы"); int width = L.Ru ? 90 : 34;
                 g.DrawLine(p, card.Right - 14 - width - 28, card.Y + 19, card.Right - 14 - width - 6, card.Y + 19);
                 Say(g, word, 14, false, Color.White, new RectangleF(card.Right - 14 - width, card.Y + 8, width, 20), StringAlignment.Far);
             }

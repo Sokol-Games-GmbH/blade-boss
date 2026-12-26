@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.3
+
+- Fan speed on the graph is a dotted line, and calm fans lie low: 2500 rpm is the lowest grid line, 5000 rpm is the top
+
 ## 1.1.2
 
 - The number next to the watts now says "avg": it is the usual power under load, not a limit. The clock keeps "max"
