@@ -29,7 +29,7 @@ I made this program and put it here for free. If you need it, give it a try and
 [leave a comment](https://github.com/Sokol-Games-GmbH/blade-boss/issues). If you like it, leave a star.
 
 Good luck, everyone!<br>
-Timur, Sokol Games
+Sokol Games
 
 <img src="assets/window.png" width="420" alt="Blade Boss window: CPU and GPU load, temperature, watts and clocks, a graph, four modes, GPU level and fans">
 
