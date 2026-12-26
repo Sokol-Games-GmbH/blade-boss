@@ -40,19 +40,20 @@ You pick a mode and forget about it:
 
 | Mode | When | CPU power under full load | P-core clock cap | CPU temperature under full load |
 |---|---|---|---|---|
-| Quiet | reading, video, night | about 30 W | 3.2 GHz | not measured |
-| Auto | everyday use | about 60 W | 4.0 GHz | about 80 °C |
-| Work | long heavy tasks: rendering, video export, compiling | 85-90 W | 4.4 GHz | 87-90 °C |
-| Game | games and benchmarks, full CPU and GPU power | about 110 W | 4.6 GHz | 91-92 °C |
+| Quiet | reading, video, night | about 30 W | 3.2 GHz | about 75 °C |
+| Auto | everyday use, turn it on and forget | about 60 W | 3.8 GHz | about 80 °C |
+| Work | long heavy tasks: rendering, video export, compiling | about 90 W | 4.0 GHz | about 88 °C |
+| Game | games: graphics on High, fans at full speed | about 110 W | 4.4 GHz | about 94 °C |
 
-We measured this on an i9-13950HX with an RTX 4090, with a steady load. Short spikes go higher, and yours will
-differ. On another processor the clock caps are the same share of its highest clock. The "max" next to the CPU watts in the window is the limit for such a short spike: 40 W in Quiet, 90 W in Auto,
-95 W in Work and 115 W in Game.
+We measured this on an i9-13950HX with an RTX 4090, with all cores busy for a minute. Yours will differ. On another
+processor the clock caps are the same share of its highest clock. The "max" next to the CPU watts in the window is the same number as here.
+In the first seconds of a heavy load the laptop can go above it for a moment, up to about 85 W in Auto and 125 W in Game.
 
 - Auto stays quiet and raises the power by itself when the CPU or GPU is busy for more than 10 seconds.
 - The fans react to heat in every mode. At 84 °C they speed up, at 90 °C (83 °C for the GPU) they go to full speed at once,
   and they calm down when the laptop has cooled. If the CPU still stays at 95 °C, the app cuts the power for a while.
-- You can switch the fans to full speed by hand in any mode, and choose one of three GPU power levels.
+- Game switches the graphics to High and the fans to full speed by itself. The other modes start with Low and automatic fans.
+- You can change the fans and the GPU power level by hand in any mode, and each mode remembers your choice.
 - The window shows load, temperature, watts and clocks of the CPU and the GPU, and the fan speed. The graph keeps the load of the
   last 10 minutes with the peak temperatures under it, so you can run a benchmark and look at the result afterwards.
 - If something needs attention, a short message appears in the window: the laptop is hot, it runs on battery, or another program
@@ -61,7 +62,7 @@ differ. On another processor the clock caps are the same share of its highest cl
 - English and Russian. It follows the Windows language, or you can choose in the tray menu.
 
 Why the clock caps: without them one busy core on our test CPU jumps to 5.3 GHz, takes up to 79 W and hits 96 °C with almost no
-work done. The price is single-core speed. Compared with 5.3 GHz it can be up to 13% lower in Game and 25% lower in Auto.
+work done. The price is single-core speed. Compared with 5.3 GHz it can be up to 17% lower in Game and 28% lower in Auto.
 
 ## Supported laptops
 
