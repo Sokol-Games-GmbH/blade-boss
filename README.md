@@ -3,48 +3,35 @@
 # Blade Boss
 
 A small tray app that keeps a Razer Blade laptop quiet when you're not doing much and gives it full power when you are.
-It covers the parts of ThrottleStop and Razer Synapse that I actually used, and nothing else.
+It has the main power and fan controls in one window, it's free, and the whole program is a single 120 KB file.
 
 [<img src="assets/download.png" width="380" alt="Download BladeBoss.exe for Windows">](https://github.com/Sokol-Games-GmbH/blade-boss/releases/latest/download/BladeBoss.exe)
 
-It's one exe file. Download it, double-click it, and a green fan appears next to the clock. [How to start it](#how-to-start)
-
 <img src="assets/window.png" width="420" alt="Blade Boss window: CPU and GPU load, temperature, watts and clocks, a graph, four modes, GPU level and fans">
 
-## Why I made it
+## Why we made it
 
-I have owned several Razer Blades over the last few years, and I like them a lot. Then my Blade 16 with an RTX 4090 overheated,
-and its vapor chamber failed. That is the flat copper part that carries the heat away from the CPU and the GPU, and without it
-the laptop can't cool itself.
+Every Razer Blade owner knows how hot these laptops get. They are very powerful machines in a thin body.
 
-Finding a new vapor chamber for the 4090 model turned out to be practically impossible. I tried to rework the old one, but in the
-end I bought a second laptop, the same model with the same RTX 4090, used and working. I'm very happy with it.
+The developer of Blade Boss at Sokol Games has used Razer Blades for many years and likes them a lot. His Blade 16 with an
+RTX 4090 overheated until its vapor chamber failed, the part that carries the heat away from the CPU and the GPU. Replacing it
+turned out to be practically impossible, so he bought another Blade 16.
 
-It taught me one thing: if you want a laptop like this to last, you have to watch its temperature. For that I had to limit the
-cores and keep two programs running just to get the power settings right. So I wrote one program with only the functions I need.
-It works well on my laptop, so I'm sharing it for free with everyone who has the same problem.
+To keep the new one cool he needed two programs: ThrottleStop for undervolting, and Razer Synapse to limit the power in games
+and at work. We wanted something simpler, so we made one small program that manages the power and the fans, with sensible
+limits for work and for games. It's free for everyone.
 
 ## How to start
 
-1. Press the green button above. The green "Code" button at the top of GitHub downloads the source code, not the program.
-2. Put `BladeBoss.exe` somewhere it can stay, for example in Documents, and double-click it.
-3. Windows may say "Windows protected your PC", because the exe isn't signed. Press "More info", then "Run anyway". If you don't
-   trust it, read the code and build it yourself.
-4. Close Razer Synapse and ThrottleStop and turn off their autostart, otherwise they will fight over the same settings.
-   ThrottleStop limits stay in the CPU until a reboot, so restart the laptop.
-5. Set the Windows power plan to Balanced. If you never changed it, it already is. To be sure, run
-   `powercfg /setactive 381b4222-f694-41f0-9685-ff5bb260df2e` in a terminal.
+1. Download `BladeBoss.exe` and put it anywhere you like, on the desktop or in a folder.
+2. Close Razer Synapse and ThrottleStop if you use them, and turn off their autostart. After ThrottleStop, restart the laptop.
+3. Double-click `BladeBoss.exe`. A green fan appears next to the clock, click it to open the window.
+4. Turn on "Start with Windows", and the program will start by itself.
 
-A left click on the fan next to the clock opens the window, a right click opens the menu. If you don't see the fan, look under
-the small arrow there. Turn on "Start with Windows" and you can forget about it.
+If Windows says "Windows protected your PC", press "More info", then "Run anyway". The exe isn't signed.
 
-**Update.** The app asks GitHub once a day whether there is a newer version, and shows a green "Update" button if there is.
-You can also click the version number to check now. The button opens the download page, nothing is installed by itself.
-Choose Exit in the tray menu, then replace the exe. The request is a plain page read, the app sends nothing about you or your laptop.
-
-**Remove.** Turn off "Start with Windows", choose Exit in the tray menu, delete the exe and the folder
-`%LOCALAPPDATA%\BladeBoss`. Exit also removes the clock caps from the power plan. If you kill the process instead, the caps
-stay until you start the app and exit properly.
+To update, choose Exit in the tray menu and replace the exe. To remove the program, turn off "Start with Windows", choose Exit
+and delete the exe. Always close it with Exit, because that also removes its clock limits from Windows.
 
 ## What it does
 
@@ -57,7 +44,7 @@ You pick a mode and forget about it:
 | Work | long heavy tasks: rendering, video export, compiling | 85-90 W | 4.4 GHz | 87-90 °C |
 | Game | games and benchmarks, full CPU and GPU power | about 110 W | 4.6 GHz | 91-92 °C |
 
-These are my own measurements on an i9-13950HX with an RTX 4090, with a steady load. Short spikes go higher, and yours will
+We measured this on an i9-13950HX with an RTX 4090, with a steady load. Short spikes go higher, and yours will
 differ. On another processor the clock caps are the same share of its highest clock. The "max" next to the CPU watts in the window is the limit for such a short spike: 40 W in Quiet, 90 W in Auto,
 95 W in Work and 115 W in Game.
 
@@ -72,7 +59,7 @@ differ. On another processor the clock caps are the same share of its highest cl
 - Work goes back to Auto after about 10 calm minutes. It also gives compilers normal priority.
 - English and Russian. It follows the Windows language, or you can choose in the tray menu.
 
-Why the clock caps: without them one busy core on my CPU jumps to 5.3 GHz, takes up to 79 W and hits 96 °C with almost no
+Why the clock caps: without them one busy core on our test CPU jumps to 5.3 GHz, takes up to 79 W and hits 96 °C with almost no
 work done. The price is single-core speed. Compared with 5.3 GHz it can be up to 13% lower in Game and 25% lower in Auto.
 
 ## Supported laptops
@@ -80,7 +67,7 @@ work done. The price is single-core speed. Compared with 5.3 GHz it can be up to
 Razer Blade laptops from 2018 to 2026, with Intel Core i7, i9, Core Ultra 9 and AMD Ryzen. They all take the same basic commands
 for power modes and fans.
 
-**I have tested only one of them, my own.** The others are built in from public research, and nobody has checked them with this
+**We have tested only one of them, the Blade 16 with an RTX 4090.** The others are built in from public research, and nobody has checked them with this
 program yet.
 
 | Year | Laptops | Processors |
@@ -109,9 +96,9 @@ What happens on an untested model:
 - It uses only the modes that this model has. Older ones have no GPU levels, and some don't report fan speed or CPU temperature.
   Without a CPU temperature the app speeds up the fans only for a hot GPU, and the laptop looks after the CPU itself.
 - When it's hot, it turns the fans to full speed. If the laptop doesn't obey, it leaves the fans to the laptop.
-- Watt limits are hidden, because I only measured my own.
+- Watt limits are hidden, because we only measured the tested one.
 
-If you try it, please [open an issue](https://github.com/Sokol-Games-GmbH/blade-boss/issues) and tell me how it went, good or bad.
+Try it and [leave a comment](https://github.com/Sokol-Games-GmbH/blade-boss/issues) about how it went, good or bad. Fixes are welcome too.
 If your model isn't in the list, send the model number from the bottom of the laptop (it starts with `RZ09-`), the CPU and the GPU.
 On any other laptop the app shows an error and doesn't touch power, fans or processes.
 
@@ -120,7 +107,9 @@ On any other laptop the app shows an error and doesn't touch power, fans or proc
 - Only one laptop model is tested, see above.
 - It has no undervolting, keyboard lighting, macros or battery charge limit. If you need those, keep Synapse or ThrottleStop.
 - Clock caps and boost work only on mains power.
-- I have not tested it properly after sleep and on battery.
+- We have not tested it properly after sleep and on battery.
+- The Windows power plan should be Balanced, which is the default.
+- Once a day the app asks GitHub whether there is a newer version. It sends nothing about you or your laptop.
 - The fans need about 25 seconds to reach full speed (about 4900 rpm).
 
 This program changes power and fan settings. It only ever forces the fans to high speeds and never uses the controller's
@@ -139,7 +128,7 @@ How it works inside, with the measurements: [docs/how-it-works.md](docs/how-it-w
 
 ## If you like it
 
-Use it for free. If it made your Blade cooler, please leave a star, I'd be glad to see it.
+Use it for free. If it made your Blade cooler, please leave a star.
 
 ## Credits and license
 
