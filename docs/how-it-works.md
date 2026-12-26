@@ -59,6 +59,20 @@ more work per second, the same with one busy thread and with 8.
 
 With the graphics card at 100% (130 W) and 8 busy threads in Game the laptop itself lowers the CPU to 60-70 W: CPU mostly 86-89 °C, 92 °C for a moment, GPU 78 °C.
 
+## Checking the modes
+
+`blade-cli modes [seconds]` switches the running app through its modes, loads all cores with three kinds of work, compares the result with the
+numbers in the window and then returns to your mode. 25 s for each load, average of the second half:
+
+| Mode, clock cap | Square roots | Integers and memory | Multiply and add | Hottest |
+|---|---|---|---|---|
+| Quiet, 3.2 GHz | 37 W | 37 W | 37 W | 72 °C |
+| Auto, 3.8 GHz | 59 W | 71 W | 67 W | 88 °C |
+| Work, 4.0 GHz | 63 W | 90 W | 105 W | 92 °C |
+| Game, 4.4 GHz | 80 W | 114 W | 121 W | 98 °C, then the power cut |
+
+The app limits the clocks, so the watts depend on the work. In Work a heavy build can take 110 W, about what the controller allows for this step.
+
 ## The laptop's own modes and Synapse
 
 The power limits live in the laptop's controller. Synapse picks a controller mode, Blade Boss picks the same modes and adds clock caps,
@@ -198,7 +212,7 @@ If the global "Power management mode" of the driver is "Prefer maximum performan
 - The window is drawn by hand in units of 420 x 686 and scaled to the screen it is on (`Panel.Rescale`), so it stays sharp when it moves
   between screens. On a low screen it shrinks to fit. No text is smaller than 14 units.
 - The line above "Start with Windows" stays empty until something needs attention: heat, battery, an error.
-- The CPU watt limit in the window is what the mode holds under a full load, the same number as in README. The first seconds can go above it.
+- "avg" next to the CPU watts in the window is the usual power under a full load, the same number as in README. It is not a limit, see below.
 - `Updates` reads `releases/latest` of this repository 20 s after the start and once a day. Drafts and pre-releases are not
   offered. A tag must look like `v1.2.3`.
 - Settings and the log are in `%LOCALAPPDATA%\BladeBoss`. If `mode.txt` lies next to the exe, that folder is used instead.
@@ -210,6 +224,6 @@ If the global "Power management mode" of the driver is "Prefer maximum performan
 - `src/Window.cs`: window and tray. Texts are pairs `L.T("en", "ru")`.
 - `build.sh` uses the .NET Framework compiler from Windows, so the code is C# 5. `tools/release.sh` prepares the exe
   for a release.
-- `bin/blade-cli.exe`: `status`, `set quiet|auto|work|game`, `limits`, `burn`, `selftest`, `version`.
+- `bin/blade-cli.exe`: `status`, `set quiet|auto|work|game`, `limits`, `burn`, `modes`, `selftest`, `version`.
 - Checks: `blade-cli selftest`, `tools/stress.sh`, `tools/levels.sh`, `tools/limits.sh`, `tools/caps.sh`, `tools/cooling-test.sh`.
   Close the tray app before the scripts in `tools/`.

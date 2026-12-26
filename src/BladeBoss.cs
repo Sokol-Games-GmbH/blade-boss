@@ -24,7 +24,7 @@ using Microsoft.Win32.SafeHandles;
 namespace BladeBoss
 {
     // The only place with the version number: window, exe properties, `blade-cli version`, tools/release.sh.
-    static class App { public const string Version = "1.1.1"; }
+    static class App { public const string Version = "1.1.2"; }
 
     // Interface language: Russian on a Russian Windows, English everywhere else, or the choice from the tray menu.
     static class L
@@ -571,8 +571,8 @@ namespace BladeBoss
     struct Profile
     {
         public byte Perf, Cpu, Gpu; public bool Best, Saver, Fan; public int Rpm, CapP, CapE; // caps in MHz, 0 = none
-        // CPU power each mode holds under a full load, and its fastest core. The window and README.md show the same numbers.
-        // The first seconds of a load go higher, see docs/how-it-works.md.
+        // Usual CPU power under a full load (not a limit, only the clock is limited), and the clock cap. The window and README.md show the same numbers.
+        // Check them with blade-cli modes.
         public static int Watts(Mode m) { return m == Mode.Quiet ? 30 : m == Mode.Auto ? 60 : m == Mode.Work ? 90 : 110; }
         public static double Ghz(Mode m) { return m == Mode.Quiet ? 3.2 : m == Mode.Auto ? 3.8 : m == Mode.Work ? 4.0 : 4.4; }
         public static int GpuWatts(Mode m, int level) { return m == Mode.Quiet ? 120 : level == 0 ? 125 : level == 1 ? 135 : 145; } // steady, full load
@@ -952,6 +952,7 @@ namespace BladeBoss
                 if (c == "burn") { Burn(int.Parse(a[1]), a.Length > 2 && a[2] == "hiqos"); return 0; }
                 if (c == "version") { Console.WriteLine(App.Version); return 0; }
                 if (c == "selftest") return SelfTest();
+                if (c == "modes") return Modes(a.Length > 1 ? int.Parse(a[1]) : 40);
                 if (c == "icon") { Logo.SaveIcon(a[1]); return 0; }
                 if (c == "child") // is the setting inherited by child processes?
                 {
@@ -1009,12 +1010,85 @@ namespace BladeBoss
                         Console.WriteLine(a[1] + ": " + BitConverter.ToString(l.Read(Convert.ToInt32(a[1], 16), x), 0, 12));
                         return 0;
                     }
-                    else if (c != "status") { Console.WriteLine("status | set quiet|auto|work|game [boost] | raw perf [cpu gpu] | burn seconds | selftest"); return 2; }
+                    else if (c != "status") { Console.WriteLine("status | set quiet|auto|work|game [boost] | raw perf [cpu gpu] | burn seconds | modes [seconds] | selftest"); return 2; }
                     Console.WriteLine(l.Describe() + " overlay=" + Power.Overlay() + " mains=" + Power.OnMains);
                 }
                 return 0;
             }
             catch (Exception e) { Console.WriteLine("ERROR " + e.GetType().Name + ": " + e.Message); return 1; }
+        }
+
+        // Switches the running program through its modes, loads every core and compares the result with the numbers in the window.
+        static int Modes(int seconds)
+        {
+            EventWaitHandle[] go = new EventWaitHandle[4];
+            try { for (int i = 0; i < 4; i++) go[i] = EventWaitHandle.OpenExisting("BladeBoss.Mode." + (Mode)i); }
+            catch (WaitHandleCannotBeOpenedException) { Console.WriteLine("Start BladeBoss.exe first, version 1.1.2 or newer."); return 2; }
+            if (!Power.OnMains) { Console.WriteLine("Plug the laptop in first."); return 2; }
+            Mode before = Mode.Auto; string near = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "mode.txt");
+            try { before = (Mode)Enum.Parse(typeof(Mode), File.ReadAllText(File.Exists(near) ? near : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BladeBoss\\mode.txt")).Trim()); } catch (Exception) { }
+            Console.CancelKeyPress += delegate { go[(int)before].Set(); };
+            int[] st = { 1, 1, 0 }; Native.SetProcessInformation(Process.GetCurrentProcess().Handle, 4, st, 12);
+            PerformanceCounter w = new PerformanceCounter("Energy Meter", "Power", "RAPL_Package0_PKG", true);
+            PerformanceCounter[] f = new PerformanceCounter[Environment.ProcessorCount];
+            for (int i = 0; i < f.Length; i++) f[i] = new PerformanceCounter("Processor Information", "% Processor Performance", "0," + i, true);
+            double baseGhz = new PerformanceCounter("Processor Information", "Processor Frequency", "0,0", true).NextValue() / 1000.0; // the nominal clock
+            bool all = true;
+            Console.WriteLine("mode   load    average W  peak W  window says  clock  cap   hottest  result");
+            try
+            {
+                using (Laptop l = Laptop.Open())
+                foreach (Mode m in Enum.GetValues(typeof(Mode)))
+                for (int kind = 0; kind < 3; kind++)
+                {
+                    go[(int)Mode.Quiet].Set();
+                    for (int i = 0; i < 45 && (i < 8 || l.GetTemps()[0] > 72); i++) Thread.Sleep(1000); // cool down, so the runs are alike
+                    go[(int)m].Set(); Thread.Sleep(4000);
+                    DateTime end = DateTime.UtcNow.AddSeconds(seconds); int k = kind;
+                    for (int i = 0; i < f.Length; i++) { int seed = i; Thread t = new Thread(delegate() { Work(k, seed, end); }); t.IsBackground = true; t.Start(); }
+                    w.NextValue(); foreach (PerformanceCounter q in f) q.NextValue();
+                    double sum = 0, clock = 0, peak = 0; int n = 0, hot = 0;
+                    for (int s = 1; DateTime.UtcNow.AddSeconds(1.2) < end; s++)
+                    {
+                        Thread.Sleep(1000); double watts = w.NextValue() / 1000, top = 0; foreach (PerformanceCounter q in f) top = Math.Max(top, q.NextValue());
+                        peak = Math.Max(peak, watts); hot = Math.Max(hot, l.GetTemps()[0]);
+                        if (DateTime.UtcNow > end.AddSeconds(-seconds / 2.0)) { sum += watts; clock += top * baseGhz / 100; n++; }
+                    }
+                    Thread.Sleep(1500);
+                    n = Math.Max(1, n); sum /= n; clock /= n;
+                    int limit = m == Mode.Game ? 99 : 95; string bad = "";
+                    if (Machine.Tested)
+                    {
+                        if (clock > Profile.Ghz(m) + 0.15) bad += " clock is above the cap;";
+                        if (sum > Profile.Watts(m) * 1.25) bad += " far above the usual power;";
+                    }
+                    if (hot > limit) bad += " hotter than " + limit + " C;";
+                    all &= bad == "";
+                    Console.WriteLine("{0,-6} {1,-7} {2,9:0}  {3,6:0}  {4,11}  {5,5:0.0}  {6,-4}  {7,5} C  {8}", m, k == 0 ? "light" : k == 1 ? "code" : "math", sum, peak, Machine.Tested ? Profile.Watts(m).ToString() : "-", clock, Machine.Tested ? Profile.Ghz(m).ToString("0.0") : "-", hot, bad == "" ? "OK" : "CHECK:" + bad);
+                }
+            }
+            finally { go[(int)before].Set(); Thread.Sleep(500); }
+            Console.WriteLine((all ? "All modes are fine." : "Something needs a look.") + " Back in " + before + ".");
+            return all ? 0 : 1;
+        }
+
+        // light: square roots only. code: integers and memory, like a compiler. math: long multiply and add chains.
+        static void Work(int kind, int seed, DateTime end)
+        {
+            uint[] m = new uint[1 << 18]; double[] v = new double[2048]; uint x = (uint)(seed * 7919 + 1); double d = 1;
+            for (int i = 0; i < v.Length; i++) v[i] = 1 + i * 1e-6;
+            while (DateTime.UtcNow < end)
+            {
+                if (kind == 0) for (int k = 0; k < 200000; k++) d = Math.Sqrt(d * 1.0001 + k);
+                else if (kind == 1) for (int k = 0; k < 100000; k++) { x ^= x << 13; x ^= x >> 17; x ^= x << 5; uint j = x & 0x3ffff; m[j] += x; if ((m[(j * 31) & 0x3ffff] & 1) == 0) x += m[j]; else d = d * 1.0000001 + x; }
+                else
+                {
+                    double a = 1, b = 1, c = 1, e = 1;
+                    for (int r = 0; r < 100; r++) for (int i = 0; i + 3 < v.Length; i += 4) { a = a * 0.999 + v[i] * v[i + 1]; b = b * 0.999 + v[i + 1] * v[i + 2]; c = c * 0.999 + v[i + 2] * v[i + 3]; e = e * 0.999 + v[i + 3] * v[i]; }
+                    d = a + b + c + e;
+                }
+            }
+            GC.KeepAlive(d); GC.KeepAlive(x);
         }
 
         // Full load with normal priority; prints work done, so modes can be compared by real speed.

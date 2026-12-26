@@ -44,7 +44,8 @@ game starts to stutter. We looked through the Synapse files and found nothing th
 
 For playing, a steady temperature below that limit matters more than peak numbers. So Game in Blade Boss uses the same top power
 setting of the laptop, but caps the clocks, runs the fans at full speed from the start and steps in only at 98 °C. The CPU stays
-around 95 °C and doesn't reach 100 °C, the limit Intel sets for this processor.
+around 95 °C. In our heaviest test it touched 98-99 °C, and there Blade Boss lowered the power, before the 100 °C limit Intel sets for
+this processor.
 
 What we measured on our Blade 16 (i9-13950HX, RTX 4090): the top setting in Synapse (Custom, CPU Boost, GPU High, automatic fans)
 against Game in Blade Boss.
@@ -102,8 +103,10 @@ You pick a mode and forget about it:
 | Game | games: graphics on High, fans at full speed | about 110 W | 4.4 GHz | about 95 °C |
 
 We measured this on an i9-13950HX with an RTX 4090, with all cores busy for a minute. Yours will differ. On another
-processor the clock caps are the same share of its highest clock. The "max" next to the CPU watts in the window is the same number as here.
-In the first seconds of a heavy load the laptop can go above it for a moment, up to about 85 W in Auto and 125 W in Game.
+processor the clock caps are the same share of its highest clock. The "avg" next to the watts in the window is
+the same number as here. It is the usual power under a full load, not a limit: the app limits the clocks, and the watts depend on the task.
+In our tests Auto took 59-71 W, Work 63-105 W and Game 80-121 W. The first seconds can go higher, up to about 90 W in Auto and
+130 W in Game.
 
 - Auto stays quiet and raises the power by itself when the CPU or GPU is busy for more than 10 seconds.
 - The fans react to heat in every mode. At 84 °C they speed up, at 90 °C (83 °C for the GPU) they go to full speed at once,
@@ -111,8 +114,8 @@ In the first seconds of a heavy load the laptop can go above it for a moment, up
   Game keeps its clock longer and gives way only at 98 °C.
 - Game switches the graphics to High and the fans to full speed by itself. The other modes start with Low and automatic fans.
 - You can change the fans and the GPU power level by hand in any mode, and each mode remembers your choice.
-- The window shows load, temperature, watts and clocks of the CPU and the GPU, and the fan speed. The graph keeps the load of the
-  last 10 minutes with the peak temperatures under it, so you can run a benchmark and look at the result afterwards.
+- The window shows load, temperature, watts and clocks of the CPU and the GPU, and the fan speed. The graph keeps the load and
+  the fan speed of the last 10 minutes with the peak temperatures under it, so you can run a benchmark and look at the result afterwards.
 - If something needs attention, a short message appears in the window: the laptop is hot, it runs on battery, or another program
   changes the mode.
 - Work goes back to Auto after about 10 calm minutes. It also gives compilers normal priority.
@@ -181,6 +184,7 @@ You don't need an SDK, the C# compiler that comes with Windows is enough. From G
 ```bash
 bash build.sh                 # bin/BladeBoss.exe and bin/blade-cli.exe
 ./bin/blade-cli.exe selftest
+./bin/blade-cli.exe modes     # loads every mode of the running app for a while and checks clocks, watts and temperature
 ```
 
 How it works inside, with the measurements: [docs/how-it-works.md](docs/how-it-works.md).
