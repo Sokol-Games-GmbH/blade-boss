@@ -6,13 +6,14 @@ Everything here was measured on one laptop, except the section about other model
 
 | Mode | Razer step (perf cpu/gpu) | CPU holds | Clock cap P / E cores | Windows power mode |
 |---|---|---|---|---|
-| Quiet | silent (5) | ~30 W | 3.2 GHz / none | efficiency |
-| Auto | balanced (0) | ~50 W | 4.0 / none | balanced |
-| Auto under load | custom 2/X | ~60 W | 4.0 / none | performance |
-| Work | custom 3/X | ~85-90 W | 4.4 / 3.7 | performance |
-| Game | custom 3/X | ~110 W | 4.6 / none | performance |
+| Quiet | silent (5) | ~32 W | 3.2 GHz / none | efficiency |
+| Auto | balanced (0) | ~55 W | 3.8 / 3.2 | balanced |
+| Auto under load | custom 2/X | ~60 W | 3.8 / 3.2 | performance |
+| Work | custom 3/X | ~93 W | 4.0 / 3.2 | performance |
+| Game | custom 3/X | ~109 W | 4.2 / 3.2 | performance |
 
-X is the GPU level (0, 1, 2), remembered for each mode. Under full GPU load the card holds 123 / 132 / 143 W (balanced 144,
+X is the GPU level (0, 1, 2), remembered for each mode, like full fans. Game starts with level 2 and full fans, the others with level 0 and
+automatic fans (`Profile.DefaultGpu`, `Profile.DefaultFan`). Under full GPU load the card holds 123 / 132 / 143 W (balanced 144,
 silent 120), so the levels are soft and don't change idle power. The driver's own limit floats because of Dynamic Boost, so
 the window shows measured numbers (`Profile.GpuWatts`).
 
@@ -25,7 +26,7 @@ the window shows measured numbers (`Profile.GpuWatts`).
 ## Clock caps
 
 On the measured laptop they are the Windows power plan settings `PROCFREQMAX1` (P-cores) and `PROCFREQMAX` (E-cores), mains only, no admin rights.
-Exit removes them. Full load, `tools/caps.sh`:
+Exit removes them. A light full load, `tools/caps.sh`:
 
 | Caps P / E, MHz | CPU power | Work per second |
 |---|---|---|
@@ -33,6 +34,27 @@ Exit removes them. Full load, `tools/caps.sh`:
 | 4400 / 3700 | 86 W | 21 673 |
 | 4200 / 3600 | 75 W | 20 572 |
 | 4000 / 3600 | 65 W | 20 254 |
+
+The loop in `tools/caps.sh` only does square roots. Integer work with memory access, closer to a compiler, needs much more power, so the caps are
+chosen with that. 8 busy threads, custom mode, full fans, three rounds:
+
+| Step, caps P / E | CPU power | Hottest | Work per second |
+|---|---|---|---|
+| 2, 4000 / none (Auto in 1.0.0) | 62-92 W | 89 °C | 7253 |
+| 2, 3800 / 3200 (Auto) | 65-67 W | 78 °C | 6953 |
+| 3, 4400 / 3700 (Work in 1.0.0) | 86-104 W | 91 °C | 7462 |
+| 3, 4600 / none (Game in 1.0.0) | 123-129 W | 100 °C | 8474 |
+
+At their top clock the small cores (E) burn a lot of power for almost no extra work. The same with all 32 threads in the running program, one minute:
+
+| Mode, caps P / E | CPU power | Hottest |
+|---|---|---|
+| Auto, 3800 / 3200 | 60 W, first seconds up to 87 W | 86 °C for a moment, then 79 °C |
+| Work, 4000 / 3200 | 93 W | 88 °C |
+| Game, 4200 / 3200 | 109 W | 93 °C |
+| Game, 4400 / 3000 | 119 W, then the overheat cut | 97 °C |
+
+With the graphics card at 100% (130 W) and 8 busy threads in Game the laptop itself lowers the CPU to about 60 W: CPU 87 °C, GPU 78 °C.
 
 ## Overheat protection
 
@@ -44,7 +66,7 @@ Exit removes them. Full load, `tools/caps.sh`:
 | CPU 90 °C or GPU 83 °C, or still warm after 40 s | full speed |
 | below those warm limits for 20 s | back to 4200 rpm |
 | CPU below 78 °C and GPU below 74 °C for 20 s | back to the laptop's own control |
-| CPU 95 °C for 5 s | clock caps 4000 / 3400 until 30 s below 82 °C |
+| CPU 95 °C for 5 s | clock caps 3800 / 2800 until 30 s below 82 °C |
 
 The process runs at high priority. Without that it reacted 5-14 s late under full load.
 
@@ -101,8 +123,9 @@ speed, `0x0D07` for the CPU and GPU levels of custom mode. What differs is in th
 
 - Calm: balanced, or silent in Quiet. Under load: custom with the CPU level one step lower in Auto than in Work and Game. Models
   without custom use gaming mode, only in Game.
-- Clock caps are a share of the highest clock of the processor (`Machine.Turbo`): Quiet 58%, Auto 73%, Work 80%, Game 84%, small
-  cores in Work 67%. These are the shares of the measured laptop. An unknown processor gets no cap.
+- Clock caps are a share of the highest clock of the processor (`Machine.Turbo`): Quiet 58%, Auto 69%, Work 73%, Game 76%. Small
+  cores get 58% in all modes but Quiet on Intel 12th to 14th generation, the same kind as on the measured laptop. Other small cores are
+  limited only in Work, to 67%. An unknown processor gets no cap.
 - Windows has one cap for each kind of cores. The big ones are the last kind: `PROCFREQMAX` where all cores are the same, `PROCFREQMAX1`
   with small cores, `PROCFREQMAX2` where there are three kinds.
 - `FanGuard` uses only its last step there, full speed. Most models take a fixed speed only in balanced, so custom mode gives way
@@ -144,7 +167,7 @@ If the global "Power management mode" of the driver is "Prefer maximum performan
 - The window is drawn by hand in units of 420 x 686 and scaled to the screen it is on (`Panel.Rescale`), so it stays sharp when it moves
   between screens. On a low screen it shrinks to fit. No text is smaller than 14 units.
 - The line above "Start with Windows" stays empty until something needs attention: heat, battery, an error.
-- The CPU watt limit in the window is the short-term one, so it stays the same number while a load starts.
+- The CPU watt limit in the window is what the mode holds under a full load, the same number as in README. The first seconds can go above it.
 - `Updates` reads `releases/latest` of this repository 20 s after the start and once a day. Drafts and pre-releases are not
   offered. A tag must look like `v1.2.3`.
 - Settings and the log are in `%LOCALAPPDATA%\BladeBoss`. If `mode.txt` lies next to the exe, that folder is used instead.

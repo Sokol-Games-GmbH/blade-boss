@@ -24,7 +24,7 @@ using Microsoft.Win32.SafeHandles;
 namespace BladeBoss
 {
     // The only place with the version number: window, exe properties, `blade-cli version`, tools/release.sh.
-    static class App { public const string Version = "1.0.0"; }
+    static class App { public const string Version = "1.1.0"; }
 
     // Interface language: Russian on a Russian Windows, English everywhere else, or the choice from the tray menu.
     static class L
@@ -571,12 +571,23 @@ namespace BladeBoss
     struct Profile
     {
         public byte Perf, Cpu, Gpu; public bool Best, Saver, Fan; public int Rpm, CapP, CapE; // caps in MHz, 0 = none
-        // Limits measured with tools/limits.sh: steady and short-term CPU power, fastest core.
-        public static int Watts(Mode m) { return m == Mode.Quiet ? 30 : m == Mode.Auto ? 60 : m == Mode.Work ? 85 : 110; }
-        public static int PeakWatts(Mode m) { return m == Mode.Quiet ? 40 : m == Mode.Auto ? 90 : m == Mode.Work ? 95 : 115; }
-        public static double Ghz(Mode m) { return m == Mode.Quiet ? 3.2 : m == Mode.Auto ? 4.0 : m == Mode.Work ? 4.4 : 4.6; }
+        // CPU power each mode holds under a full load, and its fastest core. The window and README.md show the same numbers.
+        // The first seconds of a load go higher, see docs/how-it-works.md.
+        public static int Watts(Mode m) { return m == Mode.Quiet ? 30 : m == Mode.Auto ? 60 : m == Mode.Work ? 90 : 110; }
+        public static double Ghz(Mode m) { return m == Mode.Quiet ? 3.2 : m == Mode.Auto ? 3.8 : m == Mode.Work ? 4.0 : 4.2; }
         public static int GpuWatts(Mode m, int level) { return m == Mode.Quiet ? 120 : level == 0 ? 125 : level == 1 ? 135 : 145; } // steady, full load
-        public static byte DefaultGpu(Mode m) { return m == Mode.Game ? (byte)2 : m == Mode.Auto ? (byte)1 : (byte)0; }
+        // Game is the only mode that starts with everything at full: the graphics card and the fans. Both can be switched back by hand.
+        public static byte DefaultGpu(Mode m) { return m == Mode.Game ? (byte)2 : (byte)0; }
+        public static bool DefaultFan(Mode m) { return m == Mode.Game; }
+
+        // fan.txt: one digit per mode. Version 1.0.0 had one switch for all modes and wrote "max" or "auto".
+        public static bool[] Fans(string saved)
+        {
+            bool[] f = new bool[4]; saved = saved.Trim();
+            for (int i = 0; i < 4; i++) f[i] = saved == "max" || (saved.Length == 4 && saved != "auto" ? saved[i] == '1' : DefaultFan((Mode)i));
+            return f;
+        }
+        public static string Fans(bool[] f) { string s = ""; foreach (bool x in f) s += x ? "1" : "0"; return s; }
 
         // gpu: 0 low, 1 middle, 2 high; caps the peak power of the graphics card, silent mode has its own cap
         public const int FastRpm = 4200;
@@ -586,11 +597,14 @@ namespace BladeBoss
         public Profile Trimmed() // emergency: full fans are not enough
         {
             Profile p = this;
-            if (Machine.Tested) { p.CapP = Math.Min(CapP, 4000); p.CapE = 3400; return p; }
-            p.CapP = Math.Min(CapP, Part(0.64)); p.CapE = Part(0.60);
+            if (Machine.Tested) { p.CapP = Math.Min(CapP, 3800); p.CapE = 2800; return p; }
+            p.CapP = Math.Min(CapP, Part(0.64)); p.CapE = Part(0.51);
             if (p.Perf == 4) p.Cpu = 0; else if (p.Perf == 1) p.Perf = 0;
             return p;
         }
+
+        // Intel 12th to 14th generation: the small cores are the same kind as on the measured laptop and waste power at the top clock.
+        public static bool SmallCoresHot(string cpu) { return System.Text.RegularExpressions.Regex.IsMatch(cpu ?? "", @"i[3579]-1[234]\d{3}"); }
 
         // The same share of the highest clock as on the author's laptop.
         static int Part(double share) { return (int)(Machine.CpuMhz * share / 100) * 100; }
@@ -601,8 +615,9 @@ namespace BladeBoss
         {
             Profile p = new Profile();
             p.Saver = m == Mode.Quiet; p.Best = boosted && !p.Saver;
-            p.CapP = Part(m == Mode.Quiet ? 0.58 : m == Mode.Auto ? 0.73 : m == Mode.Work ? 0.80 : 0.84);
-            p.CapE = m == Mode.Work ? Part(0.67) : 0;
+            p.CapP = Part(m == Mode.Quiet ? 0.58 : m == Mode.Auto ? 0.69 : m == Mode.Work ? 0.73 : 0.76);
+            if (SmallCoresHot(Machine.Cpu)) p.CapE = m == Mode.Quiet ? 0 : Part(0.58);
+            else p.CapE = m == Mode.Work ? Part(0.67) : 0; // other small cores were never measured
             if (p.Saver) p.Perf = x.Silent ? (byte)5 : (byte)0;
             else if (boosted && x.Custom) { p.Perf = 4; p.Cpu = (byte)((m == Mode.Auto ? 1 : 2) + (x.Boost ? 1 : 0)); p.Gpu = gpu; }
             else if (boosted && x.Gaming && m == Mode.Game) p.Perf = 1;
@@ -628,8 +643,8 @@ namespace BladeBoss
             if (Machine.Untested) return For(Machine.Now, m, boosted, gpu, cooling);
             Profile p = Of(m, boosted, gpu);
             // One busy core at 4.8 GHz takes 51-54 W and jumps past 90 C; at 4.0 GHz it is 32 W (tools/limits.sh).
-            p.CapP = m == Mode.Quiet ? 3200 : m == Mode.Auto ? 4000 : m == Mode.Work ? 4400 : 4600; // one core without a cap: 5.3 GHz, up to 79 W and 96 C
-            p.CapE = m == Mode.Work ? 3700 : 0; // full load: 86 W instead of 110 W for 8% of speed (tools/caps.sh)
+            p.CapP = (int)Math.Round(Ghz(m) * 1000); // one core without a cap: 5.3 GHz, up to 79 W and 96 C
+            p.CapE = m == Mode.Quiet ? 0 : 3200; // without it 8 busy threads take 90 W in Auto and 130 W in Game for almost the same speed
             if (cooling == 0) return p;
             if (cooling == 1) p.Rpm = FastRpm; else p.Fan = true;
             if (p.Perf == 5) { p.Perf = 4; p.Cpu = 0; p.Gpu = 0; }
@@ -1093,6 +1108,9 @@ namespace BladeBoss
             Check("unplugging drops it at once", b.On && b.Step(90, 2, false) && !b.On);
             for (int i = 0; i < 50; i++) b.Step(90, 2, false);
             Check("never boosts on battery", !b.On);
+            Check("only game starts with the fans and the graphics card at full", Profile.Fans(Profile.Fans("")) == "0001" && Profile.DefaultGpu(Mode.Game) == 2 && Profile.DefaultGpu(Mode.Quiet) + Profile.DefaultGpu(Mode.Auto) + Profile.DefaultGpu(Mode.Work) == 0);
+            Check("each mode keeps its own fan choice", Profile.Fans(Profile.Fans("1010")) == "1010" && Profile.Fans(Profile.Fans("0000")) == "0000");
+            Check("the fan choice of version 1.0.0 is understood", Profile.Fans(Profile.Fans("max")) == "1111" && Profile.Fans(Profile.Fans("auto")) == "0001");
             Profile q = Profile.Of(Mode.Auto, false, 0, 0);
             Check("calm auto stays balanced with any gpu level", q.Perf == 0 && Profile.Of(Mode.Auto, false, 2, 0).Perf == 0);
             q = Profile.Of(Mode.Auto, true, 0, 0);
@@ -1126,7 +1144,10 @@ namespace BladeBoss
             Check("5 s of 96 C cuts it", g.Step(96, 60, 1) && g.Trim);
             for (int i = 0; i < 29; i++) g.Step(80, 60, 1);
             Check("and it returns after 30 s below 82 C", g.Trim && g.Step(80, 60, 1) && !g.Trim);
-            Check("the cut never raises a cap", Profile.Of(Mode.Quiet, false, 0, 2).Trimmed().CapP == 3200 && Profile.Of(Mode.Game, true, 2, 2).Trimmed().CapP == 4000);
+            Check("the cut never raises a cap", Profile.Of(Mode.Quiet, false, 0, 2).Trimmed().CapP == 3200 && Profile.Of(Mode.Game, true, 2, 2).Trimmed().CapP == 3800);
+            bool raised = false; foreach (Mode m in Enum.GetValues(typeof(Mode))) { Profile p = Profile.Of(m, true, 0, 2); raised |= p.Trimmed().CapP > p.CapP || (p.CapE > 0 && p.Trimmed().CapE >= p.CapE); }
+            Check("the cut lowers the small cores in every mode", !raised);
+            Check("small cores are limited only where they are known to be hot", Profile.SmallCoresHot("i9-13950HX") && Profile.SmallCoresHot("i7-12800H") && Profile.SmallCoresHot("i9-14900HX") && !Profile.SmallCoresHot("i7-10750H") && !Profile.SmallCoresHot("i7-11800H") && !Profile.SmallCoresHot("Ultra 9 275HX") && !Profile.SmallCoresHot("Ryzen 9 8945HS"));
             g = new FanGuard(); g.Step(95, 60, 1);
             Check("no reading changes nothing", !g.Step(-1, 0, 1) && g.Level == 2);
             Profile f = Profile.Of(Mode.Quiet, false, 0, 1);

@@ -319,7 +319,7 @@ namespace BladeBoss
         readonly PerformanceCounter watts, speed;
         Mode mode = Mode.Auto;
         readonly byte[] gpuLevel = new byte[4]; // every mode remembers its own
-        bool fanMax; // stays on in every mode until switched off
+        bool[] fanMax = new bool[4]; // full fans by choice, every mode remembers its own
         bool pending = true, mains = Power.OnMains;
         int retryIn, checkIn, lost, hotCpu, hotGpu, updateIn = FirstUpdateCheck, noteFor;
         bool checking;
@@ -334,7 +334,8 @@ namespace BladeBoss
             if (Machine.Untested) AskUntested();
             for (int i = 0; i < 4; i++) gpuLevel[i] = Profile.DefaultGpu((Mode)i);
             try { string g = File.ReadAllText(GpuFile).Trim(); for (int i = 0; i < 4; i++) if (g[i] >= '0' && g[i] <= '2') gpuLevel[i] = (byte)(g[i] - '0'); } catch (Exception) { }
-            try { fanMax = File.ReadAllText(FanFile).Trim() == "max"; } catch (Exception) { }
+            string savedFans = ""; try { savedFans = File.ReadAllText(FanFile); } catch (Exception) { }
+            fanMax = Profile.Fans(savedFans);
             watts = Counter("Energy Meter", "Power", "RAPL_Package0_PKG");
             speed = Counter("Processor Information", "% Processor Performance", "_Total");
 
@@ -500,13 +501,14 @@ namespace BladeBoss
 
         void ChooseFan(bool max)
         {
-            fanMax = max;
+            fanMax[(int)mode] = max;
             pending = true; retryIn = 0; lost = 0;
-            Write(FanFile, max ? "max" : "auto");
+            Write(FanFile, Profile.Fans(fanMax));
             Tick();
         }
 
-        Profile Wanted { get { Profile p = Profile.Of(mode, Boosted, gpuLevel[(int)mode], fanMax ? 2 : guard.Level); return guard.Trim ? p.Trimmed() : p; } }
+        bool FanMax { get { return fanMax[(int)mode]; } }
+        Profile Wanted { get { Profile p = Profile.Of(mode, Boosted, gpuLevel[(int)mode], FanMax ? 2 : guard.Level); return guard.Trim ? p.Trimmed() : p; } }
 
         void OnPower(object s, PowerModeChangedEventArgs e)
         {
@@ -603,11 +605,11 @@ namespace BladeBoss
 
         void Refresh(int load)
         {
-            view.Mode = mode; view.GpuLevel = gpuLevel[(int)mode]; view.FanMax = fanMax; view.NoLevels = Machine.Untested && !Machine.Now.Custom; view.NoFans = Machine.NoFanControl; view.GpuMaxWatts = Machine.Tested ? Profile.GpuWatts(mode, gpuLevel[(int)mode]) : -1; view.Boosted = Boosted; view.Load = load; view.Error = error != null || lost > 3;
+            view.Mode = mode; view.GpuLevel = gpuLevel[(int)mode]; view.FanMax = FanMax; view.NoLevels = Machine.Untested && !Machine.Now.Custom; view.NoFans = Machine.NoFanControl; view.GpuMaxWatts = Machine.Tested ? Profile.GpuWatts(mode, gpuLevel[(int)mode]) : -1; view.Boosted = Boosted; view.Load = load; view.Error = error != null || lost > 3;
             if (watts != null) try { view.Watts = watts.NextValue() / 1000; } catch (Exception) { view.Watts = -1; }
             bool measured = Machine.Tested; // watts are known only for the laptop they were measured on
             bool ours = Machine.Tested || (mains && !Machine.NoFanControl); // the fans listen to this program
-            view.Hot = guard.Trim || (guard.Level == 2 && !fanMax && ours);
+            view.Hot = guard.Trim || (guard.Level == 2 && !FanMax && ours);
             view.Alert = error != null ? L.T("Not applied: ", "Не применилось: ") + error
                 : lost > 3 ? L.T("Another program changes the mode (Synapse?)", "Режим сбивает другая программа (Synapse?)")
                 : guard.Trim ? L.T("Very hot, power is reduced", "Очень горячо, мощность снижена")
@@ -622,7 +624,7 @@ namespace BladeBoss
             if (speed != null) try { view.Ghz = speed.NextValue() * baseGhz / 100; } catch (Exception) { view.Ghz = -1; }
             int cap = measured ? 0 : Profile.Of(mode, false, 0, 0).CapP;
             view.MaxGhz = !mains ? -1 : measured ? Profile.Ghz(mode) : cap > 0 ? cap / 1000.0 : -1;
-            view.MaxWatts = !mains || !measured ? -1 : Profile.PeakWatts(mode); // one steady number that also covers the first seconds of a load
+            view.MaxWatts = !mains || !measured ? -1 : Profile.Watts(mode); // what the mode holds, like the graphics card's number
             panel.Invalidate();
         }
 

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.0
+
+- Cooler Auto, Work and Game: new clock caps, also for the small cores. Under a load like compiling Auto takes about 65 W instead of up to 92 W for 4% of speed
+- Game switches the graphics to High and the fans to full speed by itself, the other modes use Low and automatic fans. Change it by hand, each mode remembers
+- "max" next to the CPU watts is now the power the mode holds, the same number as in README
+
 ## 1.0.0
 
 First version.
