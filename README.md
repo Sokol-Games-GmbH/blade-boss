@@ -2,25 +2,30 @@
 
 # Blade Boss
 
-A small tray app that keeps a Razer Blade laptop quiet when you're not doing much and gives it full power when you are.
-It has the main power and fan controls in one window, it's free, and the whole program is a single 120 KB file.
+Razer Blades are fast, thin and hot. Blade Boss keeps yours quiet while you work, and in games it holds the CPU around 95 °C
+instead of letting it hit 100 °C and throttle.
+
+We looked at how Razer Synapse works. It sets a power mode once and leaves the laptop to it. Blade Boss uses the same modes built
+into the laptop, but keeps watching the temperature: it speeds up the fans early, runs them at full speed in Game, and eases off
+the power before the processor has to slow itself down.
+
+In our test with all cores busy, Game ran cooler than the top Synapse setting and still got 7-20% more work done.
+[See the numbers](#how-it-differs-from-razer-synapse), including where it is slower.
+
+It's one free 120 KB file with nothing to install. Try it on your Blade, and if it isn't for you, just exit and delete it.
 
 [<img src="assets/download.png" width="380" alt="Download BladeBoss.exe for Windows">](https://github.com/Sokol-Games-GmbH/blade-boss/releases/latest/download/BladeBoss.exe)
 
 <img src="assets/window.png" width="420" alt="Blade Boss window: CPU and GPU load, temperature, watts and clocks, a graph, four modes, GPU level and fans">
 
-## Why not just Razer Synapse
+## How it differs from Razer Synapse
 
 A Razer Blade is a very thin laptop. All the power of an i9 and an RTX 4090 comes down to what the cooling system, the vapor
 chamber, can carry away.
 
-Synapse has settings that give the laptop everything it can take. They look good in benchmarks, but in our experience you can't
+The top settings in Synapse give the laptop everything it can take. That looks good in benchmarks, but in our experience you can't
 really play like that. After about 15 minutes the case is warm through, the CPU sits at 100 °C and slows itself down, and the
-game starts to stutter. Living at 100 °C is not healthy for the laptop either, we have already lost one to heat.
-
-Synapse also sets the mode once and then leaves the laptop alone. We looked through its files and found nothing that lowers the
-power when the laptop gets hot, so an overheated laptop simply throttles. Blade Boss keeps watching the temperature all the time:
-it speeds up the fans early and lowers the power itself before the processor has to.
+game starts to stutter. We looked through the Synapse files and found nothing that lowers the power when the laptop gets hot.
 
 For playing, a steady temperature below that limit matters more than peak numbers. So Game in Blade Boss uses the same top power
 setting of the laptop, but caps the clocks, runs the fans at full speed from the start and steps in only at 98 °C. The CPU stays
