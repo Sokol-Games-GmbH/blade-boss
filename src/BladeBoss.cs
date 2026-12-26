@@ -1,4 +1,4 @@
-// Blade Control: tray tool for Razer Blade laptops. Made and tested on a Blade 16 (2023), RZ09-0483, USB 1532:029F.
+// Blade Boss: tray tool for Razer Blade laptops. Made and tested on a Blade 16 (2023), RZ09-0483, USB 1532:029F.
 // Copyright (c) 2026 Sokol Games GmbH, MIT License.
 // HID protocol facts come from https://github.com/tdakhran/razer-ctl (see README).
 // Built with the in-box .NET Framework compiler (C# 5): no newer syntax here.
@@ -14,14 +14,14 @@ using System.Windows.Forms;
 using Microsoft.Win32;
 using Microsoft.Win32.SafeHandles;
 
-[assembly: System.Reflection.AssemblyTitle("Blade Control")]
-[assembly: System.Reflection.AssemblyProduct("Blade Control")]
+[assembly: System.Reflection.AssemblyTitle("Blade Boss")]
+[assembly: System.Reflection.AssemblyProduct("Blade Boss")]
 [assembly: System.Reflection.AssemblyCompany("Sokol Games GmbH")]
 [assembly: System.Reflection.AssemblyCopyright("Copyright (c) 2026 Sokol Games GmbH, MIT License")]
-[assembly: System.Reflection.AssemblyVersion(BladeControl.App.Version)]
-[assembly: System.Reflection.AssemblyInformationalVersion(BladeControl.App.Version)]
+[assembly: System.Reflection.AssemblyVersion(BladeBoss.App.Version)]
+[assembly: System.Reflection.AssemblyInformationalVersion(BladeBoss.App.Version)]
 
-namespace BladeControl
+namespace BladeBoss
 {
     // The only place with the version number: window, exe properties, `blade-cli version`, tools/release.sh.
     static class App { public const string Version = "1.0.0"; }
@@ -172,14 +172,14 @@ namespace BladeControl
     // Asks GitHub for the newest release. It only looks: the user downloads and replaces the program himself.
     static class Updates
     {
-        public const string Page = "https://github.com/Sokol-Games-GmbH/blade-control/releases/latest";
-        public static string Api = "https://api.github.com/repos/Sokol-Games-GmbH/blade-control/releases/latest"; // not const: tests replace it
+        public const string Page = "https://github.com/Sokol-Games-GmbH/blade-boss/releases/latest";
+        public static string Api = "https://api.github.com/repos/Sokol-Games-GmbH/blade-boss/releases/latest"; // not const: tests replace it
 
         public static string Latest() // "" = the answer makes no sense; throws when GitHub can't be reached
         {
             ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072; // TLS 1.2, not on by default in this .NET
             HttpWebRequest r = (HttpWebRequest)WebRequest.Create(Api);
-            r.UserAgent = "BladeControl/" + App.Version; r.Accept = "application/vnd.github+json";
+            r.UserAgent = "BladeBoss/" + App.Version; r.Accept = "application/vnd.github+json";
             r.Timeout = r.ReadWriteTimeout = 10000;
             using (WebResponse a = r.GetResponse())
             using (StreamReader t = new StreamReader(a.GetResponseStream(), Encoding.UTF8)) return Parse(t.ReadToEnd());
@@ -196,7 +196,7 @@ namespace BladeControl
         }
     }
 
-    // The fan: exe icon (assets/blade-control.ico, made by `blade-cli icon`) and tray icon, where the colour shows the state.
+    // The fan: exe icon (assets/blade-boss.ico, made by `blade-cli icon`) and tray icon, where the colour shows the state.
     static class Logo
     {
         static System.Drawing.PointF At(float c, float r, double deg) { return new System.Drawing.PointF((float)(c + r * Math.Cos(deg * Math.PI / 180)), (float)(c + r * Math.Sin(deg * Math.PI / 180))); }
@@ -901,8 +901,8 @@ namespace BladeControl
             return Cli(a);
 #else
             bool first;
-            using (EventWaitHandle show = new EventWaitHandle(false, EventResetMode.AutoReset, "BladeControl.Show"))
-            using (Mutex m = new Mutex(true, "BladeControl.Tray", out first))
+            using (EventWaitHandle show = new EventWaitHandle(false, EventResetMode.AutoReset, "BladeBoss.Show"))
+            using (Mutex m = new Mutex(true, "BladeBoss.Tray", out first))
             {
                 if (!first) { show.Set(); return 0; } // already running: ask it to open its window
                 // The fans must react at once even when every core is busy.

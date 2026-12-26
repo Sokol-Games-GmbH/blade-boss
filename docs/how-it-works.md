@@ -147,12 +147,12 @@ If the global "Power management mode" of the driver is "Prefer maximum performan
 - The CPU watt limit in the window is the short-term one, so it stays the same number while a load starts.
 - `Updates` reads `releases/latest` of this repository 20 s after the start and once a day. Drafts and pre-releases are not
   offered. A tag must look like `v1.2.3`.
-- Settings and the log are in `%LOCALAPPDATA%\BladeControl`. If `mode.txt` lies next to the exe, that folder is used instead.
-- `assets/blade-control.ico` comes from `blade-cli icon assets/blade-control.ico`, the tray icon from the same `Logo.Draw`.
+- Settings and the log are in `%LOCALAPPDATA%\BladeBoss`. If `mode.txt` lies next to the exe, that folder is used instead.
+- `assets/blade-boss.ico` comes from `blade-cli icon assets/blade-boss.ico`, the tray icon from the same `Logo.Draw`.
 
 ## Code
 
-- `src/BladeControl.cs`: laptop, power, logic, command line. The version number is `App.Version` in this file.
+- `src/BladeBoss.cs`: laptop, power, logic, command line. The version number is `App.Version` in this file.
 - `src/Window.cs`: window and tray. Texts are pairs `L.T("en", "ru")`.
 - `build.sh` uses the .NET Framework compiler from Windows, so the code is C# 5. `tools/release.sh` prepares the exe
   for a release.

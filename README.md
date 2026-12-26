@@ -1,15 +1,15 @@
-![Blade Control](assets/banner.png)
+![Blade Boss](assets/banner.png)
 
-# Blade Control
+# Blade Boss
 
 A small tray app that keeps a Razer Blade laptop quiet when you're not doing much and gives it full power when you are.
 It covers the parts of ThrottleStop and Razer Synapse that I actually used, and nothing else.
 
-[<img src="assets/download.png" width="380" alt="Download BladeControl.exe for Windows">](https://github.com/Sokol-Games-GmbH/blade-control/releases/latest/download/BladeControl.exe)
+[<img src="assets/download.png" width="380" alt="Download BladeBoss.exe for Windows">](https://github.com/Sokol-Games-GmbH/blade-boss/releases/latest/download/BladeBoss.exe)
 
 It's one exe file. Download it, double-click it, and a green fan appears next to the clock. [How to start it](#how-to-start)
 
-<img src="assets/window.png" width="420" alt="Blade Control window: CPU and GPU load, temperature, watts and clocks, a graph, four modes, GPU level and fans">
+<img src="assets/window.png" width="420" alt="Blade Boss window: CPU and GPU load, temperature, watts and clocks, a graph, four modes, GPU level and fans">
 
 ## Why I made it
 
@@ -23,7 +23,7 @@ with only the functions I need. It works well on my laptop, so I'm sharing it wi
 ## How to start
 
 1. Press the green button above. The green "Code" button at the top of GitHub downloads the source code, not the program.
-2. Put `BladeControl.exe` somewhere it can stay, for example in Documents, and double-click it.
+2. Put `BladeBoss.exe` somewhere it can stay, for example in Documents, and double-click it.
 3. Windows may say "Windows protected your PC", because the exe isn't signed. Press "More info", then "Run anyway". If you don't
    trust it, read the code and build it yourself.
 4. Close Razer Synapse and ThrottleStop and turn off their autostart, otherwise they will fight over the same settings.
@@ -39,7 +39,7 @@ You can also click the version number to check now. The button opens the downloa
 Choose Exit in the tray menu, then replace the exe. The request is a plain page read, the app sends nothing about you or your laptop.
 
 **Remove.** Turn off "Start with Windows", choose Exit in the tray menu, delete the exe and the folder
-`%LOCALAPPDATA%\BladeControl`. Exit also removes the clock caps from the power plan. If you kill the process instead, the caps
+`%LOCALAPPDATA%\BladeBoss`. Exit also removes the clock caps from the power plan. If you kill the process instead, the caps
 stay until you start the app and exit properly.
 
 ## What it does
@@ -107,7 +107,7 @@ What happens on an untested model:
 - When it's hot, it turns the fans to full speed. If the laptop doesn't obey, it leaves the fans to the laptop.
 - Watt limits are hidden, because I only measured my own.
 
-If you try it, please [open an issue](https://github.com/Sokol-Games-GmbH/blade-control/issues) and tell me how it went, good or bad.
+If you try it, please [open an issue](https://github.com/Sokol-Games-GmbH/blade-boss/issues) and tell me how it went, good or bad.
 If your model isn't in the list, send the model number from the bottom of the laptop (it starts with `RZ09-`), the CPU and the GPU.
 On any other laptop the app shows an error and doesn't touch power, fans or processes.
 
@@ -127,7 +127,7 @@ overclock step, but you use it at your own risk.
 You don't need an SDK, the C# compiler that comes with Windows is enough. From Git Bash:
 
 ```bash
-bash build.sh                 # bin/BladeControl.exe and bin/blade-cli.exe
+bash build.sh                 # bin/BladeBoss.exe and bin/blade-cli.exe
 ./bin/blade-cli.exe selftest
 ```
 

@@ -11,7 +11,7 @@ using System.Threading;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
-namespace BladeControl
+namespace BladeBoss
 {
     struct Sample { public int Cpu, Gpu, CpuTemp, GpuTemp; public double CpuWatts, GpuWatts; }
 
@@ -40,7 +40,7 @@ namespace BladeControl
         readonly Rectangle[] modes = { new Rectangle(M, 398, Col, 50), new Rectangle(Second, 398, Col, 50), new Rectangle(M, 458, Col, 50), new Rectangle(Second, 458, Col, 50) };
         readonly Rectangle[] levels = { new Rectangle(156, 526, 74, 38), new Rectangle(239, 526, 74, 38), new Rectangle(322, 526, 74, 38) };
         readonly Rectangle[] fans = { new Rectangle(156, 574, 115, 38), new Rectangle(281, 574, 115, 38) };
-        readonly Rectangle close = new Rectangle(W - 48, 0, 48, 48), auto = new Rectangle(M, 644, Inner, 32), version = new Rectangle(226, 14, 50, 28), update = new Rectangle(280, 14, 90, 26);
+        readonly Rectangle close = new Rectangle(W - 48, 0, 48, 48), auto = new Rectangle(M, 644, Inner, 32), version = new Rectangle(188, 14, 50, 28), update = new Rectangle(242, 14, 90, 26);
         Bitmap logo;
         int hot = -1; // 0..3 modes, 4 close, 5 autostart, 6..8 gpu level, 9..10 fans, 11 version, 12 update
         Point grab; bool dragging;
@@ -49,7 +49,7 @@ namespace BladeControl
         public Panel(View view, Icon icon)
         {
             v = view;
-            Text = "Blade Control"; Icon = icon;
+            Text = "Blade Boss"; Icon = icon;
             FormBorderStyle = FormBorderStyle.None; StartPosition = FormStartPosition.Manual; AutoScaleMode = AutoScaleMode.None;
             DoubleBuffered = true; KeyPreview = true; BackColor = Back;
         }
@@ -176,7 +176,7 @@ namespace BladeControl
             int px = (int)Math.Round(42 * k);
             if (logo == null || logo.Width != px) { if (logo != null) logo.Dispose(); logo = Logo.Draw(px, Green); }
             g.DrawImage(logo, new RectangleF(M - 2, 18, 42, 42));
-            Say(g, "BLADE CONTROL", 18, true, Green, new RectangleF(74, 14, 150, 26), StringAlignment.Near);
+            Say(g, "BLADE BOSS", 18, true, Green, new RectangleF(74, 14, 112, 26), StringAlignment.Near);
             Say(g, v.Note != "" ? v.Note : "v" + App.Version, 14, false, hot == 11 ? Color.White : Dim, new RectangleF(version.X, 15, 146, 26), StringAlignment.Near);
             if (v.Update != "" && v.Note == "")
             {
@@ -290,7 +290,7 @@ namespace BladeControl
 
     sealed class Tray : ApplicationContext
     {
-        const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run", RunName = "BladeControl";
+        const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run", RunName = "BladeBoss";
         const int TickSeconds = 2, CheckSeconds = 10, FirstUpdateCheck = 20, UpdateCheckSeconds = 24 * 3600, UpdateRetrySeconds = 3600;
         public const int HistoryPoints = 600 / TickSeconds;
         readonly double baseGhz = BaseClock();
@@ -301,7 +301,7 @@ namespace BladeControl
         {
             string near = AppDomain.CurrentDomain.BaseDirectory;
             if (File.Exists(Path.Combine(near, "mode.txt"))) return near;
-            return Directory.CreateDirectory(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BladeControl")).FullName;
+            return Directory.CreateDirectory(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BladeBoss")).FullName;
         }
         readonly NotifyIcon icon = new NotifyIcon();
         readonly ToolStripMenuItem[] items = new ToolStripMenuItem[4];
@@ -383,7 +383,7 @@ namespace BladeControl
             {
                 string q = string.Format(L.T("Your laptop is a {0}. It understands the same commands, but nobody has checked it with this program yet. It will change power limits and fan modes.\n\nDo you want to use it?",
                     "У тебя {0}. Эта модель понимает те же команды, но с этой программой её ещё никто не проверял. Программа будет менять ограничения мощности и режимы вентиляторов.\n\nПользоваться?"), Machine.Name);
-                if (MessageBox.Show(q, "Blade Control", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) { Machine.Refusal = L.T("the answer was No", "выбран ответ «Нет»"); return; }
+                if (MessageBox.Show(q, "Blade Boss", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) { Machine.Refusal = L.T("the answer was No", "выбран ответ «Нет»"); return; }
                 Write(file, "yes");
             }
             Machine.Agreed = true;
@@ -615,7 +615,7 @@ namespace BladeControl
                 : !mains ? L.T("On battery, no boost", "От батареи, без разгона") : "";
             for (int i = 0; i < items.Length; i++) items[i].Checked = (int)mode == i;
             string tip = Name(mode) + ": " + (view.Temp > 0 ? view.Temp + "°C, " : "") + L.T("CPU ", "ЦП ") + load + "%" + (view.Watts < 0 ? "" : string.Format(", {0:0} ", view.Watts) + L.T("W", "Вт"));
-            icon.Text = view.Error ? L.T("Blade Control: error", "Blade Control: есть ошибка") : tip;
+            icon.Text = view.Error ? L.T("Blade Boss: error", "Blade Boss: есть ошибка") : tip;
             Paint(view.Error ? Color.Gray : Boosted ? Color.OrangeRed : mode == Mode.Quiet ? Color.SteelBlue : Color.FromArgb(68, 214, 44));
             if (!panel.Visible) return;
             view.AutoStart = AutostartOn();
@@ -679,7 +679,7 @@ namespace BladeControl
         {
             try
             {
-                string f = Path.Combine(dir, "blade-control.log");
+                string f = Path.Combine(dir, "blade-boss.log");
                 if (File.Exists(f) && new FileInfo(f).Length > 200000) File.Delete(f);
                 File.AppendAllText(f, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss ") + s + Environment.NewLine, Encoding.UTF8);
             }
