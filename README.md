@@ -2,17 +2,18 @@
 
 # Blade Boss
 
-Razer Blades are fast, thin and hot. Blade Boss keeps yours quiet while you work, and in games it holds the CPU around 95 °C
-instead of letting it hit 100 °C and throttle.
+A free utility for Razer Blade owners, made by a small indie game team. We use these laptops ourselves.
 
-We looked at how Razer Synapse works. It sets a power mode once and leaves the laptop to it. Blade Boss uses the same modes built
-into the laptop, but keeps watching the temperature: it speeds up the fans early, runs them at full speed in Game, and eases off
-the power before the processor has to slow itself down.
+The problem is heat. The case is very thin, and under a long load the processor can reach 100 °C and start to throttle. Razer
+Synapse sets a power mode, but we found nothing in it that lowers the power when the laptop gets hot. So we used to run it
+together with ThrottleStop and set up both.
 
-In our test with all cores busy, Game ran cooler than the top Synapse setting and still got 7-20% more work done.
-[See the numbers](#how-it-differs-from-razer-synapse), including where it is slower.
+Blade Boss does that job in one program. It switches the laptop's power modes, limits the processor clocks, watches the
+temperature and controls the fans. In our tests the processor stayed around 95 °C in Game mode and didn't reach 100 °C.
+There is no undervolting in it.
 
-It's one free 120 KB file with nothing to install. Try it on your Blade, and if it isn't for you, just exit and delete it.
+It's a single 120 KB file, and you don't need to install it. The measurements and the
+[differences from Synapse](#how-it-differs-from-razer-synapse) are below.
 
 [<img src="assets/download.png" width="380" alt="Download BladeBoss.exe for Windows">](https://github.com/Sokol-Games-GmbH/blade-boss/releases/latest/download/BladeBoss.exe)
 
@@ -46,7 +47,8 @@ Under a long heavy load Game does the same work or more, at a lower temperature.
 the CPU side while the graphics card is fully loaded. In our experience, over many hours in many games, the frame rate stays within
 about 7% of the top setting, and that difference lasts only the first 15 minutes, until the laptop warms up.
 
-For this test Synapse was closed and we set the laptop's own modes directly, the same ones Synapse selects. More numbers are in
+For this test Synapse was closed and we set the laptop's own modes directly, the same ones Synapse selects. Synapse also has a
+maximum fan speed switch, we haven't compared with it turned on. More numbers are in
 [docs/how-it-works.md](docs/how-it-works.md#the-laptops-own-modes-and-synapse).
 
 ## Why we made it
