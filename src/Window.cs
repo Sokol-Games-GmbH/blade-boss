@@ -23,7 +23,7 @@ namespace BladeControl
         public int Load, Temp = -1; public double Watts = -1, Ghz = -1, MaxWatts = -1, MaxGhz = -1;
         public int GpuLoad = -1, GpuTemp = -1; public double GpuWatts = -1, GpuGhz = -1, GpuMaxWatts = -1, GpuMaxGhz = -1;
         public int Fan1 = -1, Fan2 = -1;
-        public string Alert = ""; public bool Hot; // Alert: shown instead of the hardware line, only when something needs attention
+        public string Alert = ""; public bool Hot; // Alert: its line is empty until something needs attention
         public string Hardware = "", Update = "", Note = ""; // Update: the newer version, Note: the answer to a click on the version
         public readonly List<Sample> History = new List<Sample>(); // one per tick, collected with the window closed too
     }
@@ -31,16 +31,17 @@ namespace BladeControl
     // Drawn by hand in layout units; k turns them into pixels of the screen the window is on.
     sealed class Panel : Form
     {
-        static readonly Color Back = Color.FromArgb(10, 10, 10), Card = Color.FromArgb(24, 24, 24), Hover = Color.FromArgb(40, 40, 40), Edge = Color.FromArgb(56, 56, 56),
+        static readonly Color Back = Color.FromArgb(10, 10, 10), Card = Color.FromArgb(24, 24, 24), Hover = Color.FromArgb(40, 40, 40), Edge = Color.FromArgb(62, 62, 62), Net = Color.FromArgb(34, 34, 34),
             Green = Color.FromArgb(68, 214, 44), Dim = Color.FromArgb(184, 184, 184), Off = Color.FromArgb(105, 105, 105), Red = Color.FromArgb(255, 110, 95), Blue = Color.FromArgb(100, 178, 255);
-        const int W = 420, H = 632, M = 24, Inner = W - 2 * M, Col = 180, Second = M + Col + 12; // two columns; no text smaller than 14 units
+        const int W = 420, H = 686, M = 24, Inner = W - 2 * M, Col = 180, Second = M + Col + 12; // two columns; no text smaller than 14 units
         float k;
         readonly View v;
         readonly Dictionary<string, Font> fonts = new Dictionary<string, Font>();
-        readonly Rectangle[] modes = { new Rectangle(M, 346, Col, 52), new Rectangle(Second, 346, Col, 52), new Rectangle(M, 410, Col, 52), new Rectangle(Second, 410, Col, 52) };
-        readonly Rectangle[] levels = { new Rectangle(156, 480, 80, 40), new Rectangle(236, 480, 80, 40), new Rectangle(316, 480, 80, 40) };
-        readonly Rectangle[] fans = { new Rectangle(156, 532, 120, 40), new Rectangle(276, 532, 120, 40) };
-        readonly Rectangle close = new Rectangle(W - 48, 0, 48, 48), auto = new Rectangle(M, 584, Inner, 36), version = new Rectangle(174, 12, 52, 32), update = new Rectangle(238, 14, 104, 28);
+        readonly Rectangle[] modes = { new Rectangle(M, 398, Col, 50), new Rectangle(Second, 398, Col, 50), new Rectangle(M, 458, Col, 50), new Rectangle(Second, 458, Col, 50) };
+        readonly Rectangle[] levels = { new Rectangle(156, 526, 74, 38), new Rectangle(239, 526, 74, 38), new Rectangle(322, 526, 74, 38) };
+        readonly Rectangle[] fans = { new Rectangle(156, 574, 115, 38), new Rectangle(281, 574, 115, 38) };
+        readonly Rectangle close = new Rectangle(W - 48, 0, 48, 48), auto = new Rectangle(M, 644, Inner, 32), version = new Rectangle(226, 14, 50, 28), update = new Rectangle(280, 14, 90, 26);
+        Bitmap logo;
         int hot = -1; // 0..3 modes, 4 close, 5 autostart, 6..8 gpu level, 9..10 fans, 11 version, 12 update
         Point grab; bool dragging;
         public Action<Mode> Chosen; public Action<byte> LevelChosen; public Action<bool> FanChosen; public Action AutoClicked, VersionClicked, UpdateClicked; public Action<Point> Moved;
@@ -91,7 +92,7 @@ namespace BladeControl
         {
             Point l = new Point((int)(p.X / k), (int)(p.Y / k));
             if (close.Contains(l)) return 4;
-            if (v.Update != "" && update.Contains(l)) return 12;
+            if (v.Update != "" && v.Note == "" && update.Contains(l)) return 12;
             if (version.Contains(l)) return 11;
             for (int i = 0; i < 4; i++) if (modes[i].Contains(l)) return i;
             if (v.Mode != Mode.Quiet) for (int i = 0; i < 3; i++) if (levels[i].Contains(l)) return 6 + i;
@@ -148,9 +149,11 @@ namespace BladeControl
             }
         }
         static void Fill(Graphics g, Color c, RectangleF r) { using (SolidBrush b = new SolidBrush(c)) g.FillRectangle(b, r); }
+        static void Frame(Graphics g, Color c, Rectangle r) { using (Pen p = new Pen(c, 1)) g.DrawRectangle(p, r); }
         void Button(Graphics g, Rectangle r, int id, bool on, bool off, string name, float px)
         {
             Fill(g, on ? Green : hot == id ? Hover : Card, r);
+            Frame(g, on || hot == id ? Green : Edge, r);
             Say(g, name, px, true, on ? Color.Black : off ? Off : Color.White, r, StringAlignment.Center);
         }
 
@@ -160,76 +163,85 @@ namespace BladeControl
             g.ScaleTransform(k, k);
             g.SmoothingMode = SmoothingMode.AntiAlias;
             g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
-            using (Pen p = new Pen(Edge, 1)) g.DrawRectangle(p, 0, 0, W - 1, H - 1);
+            Frame(g, Edge, new Rectangle(0, 0, W - 1, H - 1));
             Fill(g, Green, new RectangleF(0, 0, W, 3));
 
-            Say(g, "BLADE CONTROL", 18, true, Green, new RectangleF(M, 14, 150, 28), StringAlignment.Near);
-            Say(g, "v" + App.Version, 14, false, hot == 11 ? Color.White : Dim, new RectangleF(version.X, 15, version.Width, 28), StringAlignment.Near);
-            if (v.Update != "")
+            int px = (int)Math.Round(42 * k);
+            if (logo == null || logo.Width != px) { if (logo != null) logo.Dispose(); logo = Logo.Draw(px, Green); }
+            g.DrawImage(logo, new RectangleF(M - 2, 18, 42, 42));
+            Say(g, "BLADE CONTROL", 18, true, Green, new RectangleF(74, 14, 150, 26), StringAlignment.Near);
+            Say(g, v.Note != "" ? v.Note : "v" + App.Version, 14, false, hot == 11 ? Color.White : Dim, new RectangleF(version.X, 15, 146, 26), StringAlignment.Near);
+            if (v.Update != "" && v.Note == "")
             {
                 Fill(g, hot == 12 ? Color.White : Green, update);
                 Say(g, L.T("UPDATE", "ОБНОВИТЬ"), 14, true, Color.Black, update, StringAlignment.Center);
             }
-            else Say(g, v.Note, 14, false, Dim, new RectangleF(238, 15, 134, 28), StringAlignment.Near);
             using (Pen p = new Pen(hot == 4 ? Color.White : Dim, 1.8f)) { g.DrawLine(p, W - 37, 21, W - 24, 34); g.DrawLine(p, W - 24, 21, W - 37, 34); }
-            Say(g, v.Alert != "" ? v.Alert : v.Hardware, 14, false, v.Error || v.Hot ? Red : v.Alert != "" ? Color.White : Dim, new RectangleF(M, 43, Inner, 20), StringAlignment.Near);
+            Say(g, v.Hardware, 14, false, Dim, new RectangleF(74, 40, W - M - 74, 20), StringAlignment.Near);
 
-            Meter(g, M, "CPU", Green, v.Load, v.Temp, v.Watts, v.MaxWatts, v.Ghz, v.MaxGhz);
-            Meter(g, Second, "GPU", Blue, v.GpuLoad, v.GpuTemp, v.GpuWatts, v.GpuMaxWatts, v.GpuGhz, v.GpuMaxGhz);
-            Graph(g, new Rectangle(M, 230, Inner, 104));
+            Meter(g, M, L.T("PROCESSOR", "ПРОЦЕССОР"), Green, v.Load, v.Temp, v.Watts, v.MaxWatts, v.Ghz, v.MaxGhz);
+            Meter(g, Second, L.T("GRAPHICS", "ВИДЕОКАРТА"), Blue, v.GpuLoad, v.GpuTemp, v.GpuWatts, v.GpuMaxWatts, v.GpuGhz, v.GpuMaxGhz);
+            Graph(g, new Rectangle(M, 236, Inner, 150));
 
             string[] names = { L.T("QUIET", "ТИХО"), L.T("AUTO", "АВТО"), L.T("WORK", "РАБОТА"), L.T("GAME", "ИГРА") };
             string[] levelNames = { L.T("LOW", "МИН"), L.T("MID", "СРЕДН"), L.T("HIGH", "МАКС") };
             for (int i = 0; i < 4; i++) Button(g, modes[i], i, (int)v.Mode == i, false, names[i], 17);
 
             bool own = v.Mode == Mode.Quiet; // silent mode limits the card itself
-            Say(g, "GPU", 15, false, Dim, new RectangleF(M, 480, 120, 40), StringAlignment.Near);
+            Say(g, L.T("Graphics", "Видеокарта"), 15, false, Dim, new RectangleF(M, 526, 128, 38), StringAlignment.Near);
             for (int i = 0; i < 3; i++) Button(g, levels[i], 6 + i, !own && v.GpuLevel == i, own, levelNames[i], 15);
 
-            Say(g, L.T("Fans", "Вентиляторы"), 15, false, Dim, new RectangleF(M, 531, 128, 20), StringAlignment.Near);
+            Say(g, L.T("Fans", "Вентиляторы"), 15, false, Dim, new RectangleF(M, 572, 128, 20), StringAlignment.Near);
             // one number: the two fans always run within 100-200 rpm of each other
-            Say(g, v.Fan1 < 0 ? "—" : Math.Max(v.Fan1, v.Fan2) + " " + L.T("rpm", "об/мин"), 15, true, Color.White, new RectangleF(M, 552, 128, 20), StringAlignment.Near);
+            Say(g, v.Fan1 < 0 ? "—" : Math.Max(v.Fan1, v.Fan2) + " " + L.T("rpm", "об/мин"), 15, true, Color.White, new RectangleF(M, 593, 128, 20), StringAlignment.Near);
             for (int i = 0; i < 2; i++) Button(g, fans[i], 9 + i, v.FanMax == (i == 1), false, i == 0 ? L.T("AUTO", "АВТО") : L.T("MAX", "МАКС"), 15);
 
-            Say(g, L.T("Start with Windows", "Запуск с Windows"), 15, false, hot == 5 ? Color.White : Dim, new RectangleF(M, 584, 300, 36), StringAlignment.Near);
-            Rectangle t = new Rectangle(W - M - 42, 592, 42, 20);
+            Say(g, v.Alert, 14, false, v.Error || v.Hot ? Red : Color.White, new RectangleF(M, 621, Inner, 20), StringAlignment.Near);
+            Say(g, L.T("Start with Windows", "Запуск с Windows"), 15, false, hot == 5 ? Color.White : Dim, new RectangleF(M, 644, 300, 32), StringAlignment.Near);
+            Rectangle t = new Rectangle(W - M - 42, 650, 42, 20);
             Fill(g, v.AutoStart ? Green : Edge, t);
             Fill(g, v.AutoStart ? Color.Black : Dim, new RectangleF(v.AutoStart ? t.Right - 18 : t.X + 2, t.Y + 2, 16, 16));
         }
 
         void Meter(Graphics g, int x, string name, Color c, int percent, int temp, double watts, double maxWatts, double ghz, double maxGhz)
         {
-            Fill(g, Card, new Rectangle(x, 80, Col, 138));
-            Say(g, name, 15, true, c, new RectangleF(x + 14, 90, 80, 20), StringAlignment.Near);
-            Say(g, percent < 0 ? "—" : percent + "%", 30, true, Color.White, new RectangleF(x + 14, 111, 84, 42), StringAlignment.Near);
-            if (temp > 0) Say(g, temp + "°", 30, true, temp >= 90 ? Red : Color.White, new RectangleF(x + 96, 111, Col - 110, 42), StringAlignment.Far);
-            Row(g, x + 14, 161, watts, maxWatts, "0", L.T("W", "Вт"));
-            Row(g, x + 14, 184, ghz, maxGhz, "0.0", L.T("GHz", "ГГц"));
+            Rectangle r = new Rectangle(x, 76, Col, 148);
+            Fill(g, Card, r); Frame(g, Edge, r);
+            Say(g, name, 14, true, c, new RectangleF(x + 14, 85, Col - 28, 20), StringAlignment.Near);
+            Say(g, percent < 0 ? "—" : percent + "%", 33, true, Color.White, new RectangleF(x + 14, 106, 88, 44), StringAlignment.Near);
+            if (temp > 0) Say(g, temp + "°C", 21, true, temp >= 90 ? Red : Color.White, new RectangleF(x + 102, 110, Col - 116, 40), StringAlignment.Far);
+            Row(g, x, 158, watts, "0", L.T("W", "Вт"), maxWatts);
+            Row(g, x, 183, ghz, "0.0", L.T("GHz", "ГГц"), maxGhz);
+            Fill(g, Edge, new RectangleF(x, r.Bottom - 5, Col, 5));
+            if (percent > 0) Fill(g, c, new RectangleF(x, r.Bottom - 5, Col * Math.Min(percent, 100) / 100f, 5));
         }
 
-        // "27 / 60 W": now and the limit
-        void Row(Graphics g, int x, int y, double now, double max, string format, string unit)
+        // Three fixed columns: number, unit, limit. Only the digits change, nothing moves.
+        void Row(Graphics g, int x, int y, double now, string format, string unit, double max)
         {
             if (now < 0) return;
             IFormatProvider f = System.Globalization.CultureInfo.GetCultureInfo(L.Ru ? "ru-RU" : "en-US");
-            string first = now.ToString(format, f);
-            Say(g, first, 16, true, Color.White, new RectangleF(x, y, 60, 22), StringAlignment.Near);
-            float wide = g.MeasureString(first, F(16, true), 100, StringFormat.GenericTypographic).Width;
-            Say(g, (max > 0 ? "/ " + Math.Max(max, now).ToString(format, f) + " " : "") + unit, 16, false, Dim, new RectangleF(x + wide + 5, y, 105, 22), StringAlignment.Near);
+            Say(g, now.ToString(format, f), 17, true, Color.White, new RectangleF(x + 14, y, 32, 22), StringAlignment.Near);
+            Say(g, unit, 15, false, Dim, new RectangleF(x + 47, y, 32, 22), StringAlignment.Near);
+            if (max > 0) Say(g, L.T("max ", "до ") + max.ToString(format, f), 15, false, Dim, new RectangleF(x + 90, y, Col - 104, 22), StringAlignment.Far);
         }
 
         // Ten minutes of load, long enough to look at a benchmark after it ends, and the hottest moment of the same period.
         void Graph(Graphics g, Rectangle r)
         {
-            Fill(g, Card, r);
-            Rectangle plot = new Rectangle(r.X, r.Y + 8, r.Width, 64);
+            Fill(g, Card, r); Frame(g, Edge, r);
+            Say(g, L.T("Load, 10 minutes", "Нагрузка, 10 минут"), 14, false, Dim, new RectangleF(r.X + 14, r.Y + 8, 220, 20), StringAlignment.Near);
+            Rectangle plot = new Rectangle(r.X + 14, r.Y + 34, r.Width - 28, 80);
+            Fill(g, Back, plot);
+            for (int i = 1; i < 4; i++) Fill(g, Net, new RectangleF(plot.X, plot.Y + plot.Height * i / 4f, plot.Width, 1)); // 25, 50, 75 %
+            for (int i = 1; i < 5; i++) Fill(g, Net, new RectangleF(plot.X + plot.Width * i / 5f, plot.Y, 1, plot.Height)); // two minutes
             Line(g, plot, Blue, false);
             Line(g, plot, Green, true);
+            Frame(g, Edge, plot);
             int cpu = 0, card = 0;
             foreach (Sample x in v.History) { cpu = Math.Max(cpu, x.CpuTemp); card = Math.Max(card, x.GpuTemp); }
-            string peak = L.T("Peak ", "Пик ");
-            if (cpu > 0) Say(g, peak + cpu + "°", 15, true, Green, new RectangleF(M + 14, r.Y + 77, 120, 22), StringAlignment.Near);
-            if (card > 0) Say(g, peak + card + "°", 15, true, Blue, new RectangleF(Second + 14, r.Y + 77, 120, 22), StringAlignment.Near);
+            if (cpu > 0) Say(g, L.T("CPU peak ", "Пик процессора ") + cpu + "°C", 14, true, Green, new RectangleF(r.X + 14, r.Y + 121, 170, 22), StringAlignment.Near);
+            if (card > 0) Say(g, L.T("GPU peak ", "Пик видеокарты ") + card + "°C", 14, true, Blue, new RectangleF(r.Right - 184, r.Y + 121, 170, 22), StringAlignment.Far);
         }
 
         void Line(Graphics g, Rectangle r, Color c, bool cpu)
@@ -599,7 +611,7 @@ namespace BladeControl
             view.AutoStart = AutostartOn();
             if (speed != null) try { view.Ghz = speed.NextValue() * baseGhz / 100; } catch (Exception) { view.Ghz = -1; }
             view.MaxGhz = mains ? Profile.Ghz(mode) : -1;
-            view.MaxWatts = !mains || !measured ? -1 : view.Watts > Profile.Watts(mode) + 2 ? Profile.PeakWatts(mode) : Profile.Watts(mode); // the first seconds of a load get more
+            view.MaxWatts = !mains || !measured ? -1 : Profile.PeakWatts(mode); // one steady number that also covers the first seconds of a load
             panel.Invalidate();
         }
 
