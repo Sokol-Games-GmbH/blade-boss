@@ -2,20 +2,34 @@
 
 # Blade Boss
 
-A free utility for Razer Blade owners, made by a small indie game team. We use these laptops ourselves.
-
-The problem is heat. The case is very thin, and under a long load the processor can reach 100 °C and start to throttle. Razer
-Synapse sets a power mode, but we found nothing in it that lowers the power when the laptop gets hot. So we used to run it
-together with ThrottleStop and set up both.
-
-Blade Boss does that job in one program. It switches the laptop's power modes, limits the processor clocks, watches the
-temperature and controls the fans. In our tests the processor stayed around 95 °C in Game mode and didn't reach 100 °C.
-There is no undervolting in it.
-
-It's a single 120 KB file, and you don't need to install it. The measurements and the
-[differences from Synapse](#how-it-differs-from-razer-synapse) are below.
+A free utility for everyone who owns a Razer Blade laptop. It keeps the laptop from overheating in games and makes it much quieter
+the rest of the time.
 
 [<img src="assets/download.png" width="380" alt="Download BladeBoss.exe for Windows">](https://github.com/Sokol-Games-GmbH/blade-boss/releases/latest/download/BladeBoss.exe)
+
+I have used Razer Blades for many years. They are powerful, very well made premium laptops in a stylish, very thin aluminium case.
+And they have always had the same problem: all that expensive hardware runs into heat.
+
+After 15-20 minutes of a game the case is burning hot, the processor is at 100 °C and it starts to throttle. The standard Razer
+Synapse sets a mode, but as far as I could find, it doesn't lower the power after that. Nothing happens until the processor
+itself drops its clocks. That spoils the game: the FPS jumps and the picture stutters. You notice it most in games that need
+concentration, like Counter-Strike.
+
+So you end up tuning clocks by hand and keeping a second program running, for example ThrottleStop for undervolting. It works, but
+it's a hassle.
+
+Blade Boss works differently. It limits the clocks from the start and watches the CPU and GPU temperature all the time. If the
+processor still gets too hot, it lowers the clocks a little without waiting for the throttling. In my games that means a smooth,
+even FPS for a small loss of peak power.
+
+There are also Auto and Quiet modes for everyday work. The laptop gets much quieter, I can hardly hear it, and I can work on it all
+day.
+
+I made this program and put it here for free. If you need it, give it a try and
+[leave a comment](https://github.com/Sokol-Games-GmbH/blade-boss/issues). If you like it, leave a star.
+
+Good luck, everyone!<br>
+Timur, Sokol Games
 
 <img src="assets/window.png" width="420" alt="Blade Boss window: CPU and GPU load, temperature, watts and clocks, a graph, four modes, GPU level and fans">
 
@@ -25,7 +39,7 @@ A Razer Blade is a very thin laptop. All the power of an i9 and an RTX 4090 come
 chamber, can carry away.
 
 The top settings in Synapse give the laptop everything it can take. That looks good in benchmarks, but in our experience you can't
-really play like that. After about 15 minutes the case is warm through, the CPU sits at 100 °C and slows itself down, and the
+really play like that. After 15-20 minutes the case is warm through, the CPU sits at 100 °C and slows itself down, and the
 game starts to stutter. We looked through the Synapse files and found nothing that lowers the power when the laptop gets hot.
 
 For playing, a steady temperature below that limit matters more than peak numbers. So Game in Blade Boss uses the same top power
@@ -45,7 +59,7 @@ against Game in Blade Boss.
 
 Under a long heavy load Game does the same work or more, at a lower temperature. Short single-core bursts are slower, and so is
 the CPU side while the graphics card is fully loaded. In our experience, over many hours in many games, the frame rate stays within
-about 7% of the top setting, and that difference lasts only the first 15 minutes, until the laptop warms up.
+about 7% of the top setting, and that difference lasts only the first 15-20 minutes, until the laptop warms up.
 
 For this test Synapse was closed and we set the laptop's own modes directly, the same ones Synapse selects. Synapse also has a
 maximum fan speed switch, we haven't compared with it turned on. More numbers are in
