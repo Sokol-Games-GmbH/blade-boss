@@ -54,10 +54,38 @@ At their top clock the small cores (E) burn a lot of power for almost no extra w
 | Game, 4400 / 3200 | 115-124 W for 50 s, then 109 W | 94 °C |
 | 4200 / 3200, the first step of the overheat cut in Game | 109 W | 93 °C |
 
-Started on a hot laptop with slow fans, 4400 reached 95-97 °C with all cores busy, that is what the first step is for. 4400 instead of 4200 gives 4%
+Started on a hot laptop with slow fans, 4400 reached 95-97 °C with all cores busy. Game still keeps 4400 there: its cut waits for 98 °C (`Profile.CutAt`), the first step is for that case. 4400 instead of 4200 gives 4%
 more work per second, the same with one busy thread and with 8.
 
 With the graphics card at 100% (130 W) and 8 busy threads in Game the laptop itself lowers the CPU to 60-70 W: CPU mostly 86-89 °C, 92 °C for a moment, GPU 78 °C.
+
+## The laptop's own modes and Synapse
+
+The power limits live in the laptop's controller. Synapse picks a controller mode, Blade Boss picks the same modes and adds clock caps,
+an earlier fan reaction and the power cut. The controller modes alone, no clock caps, automatic fans, all 32 threads busy for 40 s:
+
+| Controller mode (name in Synapse) | CPU power | Hottest | Fans |
+|---|---|---|---|
+| 0, Balanced | 49-55 W | 78-81 °C | 3100 rpm |
+| 4 with CPU step 3, Custom Boost | 125-129 W at first, then 109 W | 97-100 °C | 4100-4200 rpm |
+
+Custom Boost with GPU High against Game in the running program (4400 / 3200, full fans, the cut at 98 °C never triggered). Work is blocks per second
+of an integer loop with memory access:
+
+| Load | Custom Boost | Game |
+|---|---|---|
+| 32 threads, 60-90 s | 16 915-19 183, 108 W, 97-100 °C | 19 809-20 464, 109-118 W, 95-96 °C |
+| 8 threads, 45 s | 6788-7199, 114 W, 100 °C in 16 of 17 readings | 8113, 81 W, 87 °C |
+| 1 thread, 10 s | 1319, 5.4 GHz, 91 °C | 1074, 4.3 GHz, 74 °C |
+| GPU at 100% (WebGL) and 8 threads, 70 s | 6355, CPU 57 W and 93 °C, GPU 138 W and 81 °C | 5607, CPU 61 W and 84-89 °C, GPU 135 W and 77 °C |
+
+With the graphics card loaded the controller holds the CPU at about 60 W in both cases. The CPU steps between them, measured with clock caps
+3800 / 3200: Custom Medium holds 49-55 W, Custom High 88 W at first and then 60 W.
+
+What the files of the installed Synapse 4 show for this model (read only, Synapse was not started): it offers Balanced, Silent, Custom (CPU Low,
+Medium, High, Boost and GPU Low, Medium, High) and HyperBoost, which asks for the Razer cooling pad. It sends the mode and the fan setting to the
+controller and keeps separate settings for mains and battery. We found no change of the Windows power plan, no clock caps and no reaction to
+temperature that lowers the power. A separate Intel overclocking page can set power limits and a voltage offset when the user applies a profile.
 
 ## Overheat protection
 
@@ -69,7 +97,7 @@ With the graphics card at 100% (130 W) and 8 busy threads in Game the laptop its
 | CPU 90 °C or GPU 83 °C, or still warm after 40 s | full speed |
 | below those warm limits for 20 s | back to 4200 rpm |
 | CPU below 78 °C and GPU below 74 °C for 20 s | back to the laptop's own control |
-| CPU 95 °C for 5 s | clock caps 3800 / 2800 until 30 s below 82 °C. Game first drops to 4200 / 3200, and goes further down after 5 more seconds at 95 °C |
+| CPU 95 °C for 5 s (98 °C in Game, it is meant to hold its clock) | clock caps 3800 / 2800 until 30 s below 82 °C. Game first drops to 4200 / 3200, and goes further down after 5 more seconds at 98 °C |
 
 The process runs at high priority. Without that it reacted 5-14 s late under full load.
 

@@ -24,7 +24,7 @@ using Microsoft.Win32.SafeHandles;
 namespace BladeBoss
 {
     // The only place with the version number: window, exe properties, `blade-cli version`, tools/release.sh.
-    static class App { public const string Version = "1.1.0"; }
+    static class App { public const string Version = "1.1.1"; }
 
     // Interface language: Russian on a Russian Windows, English everywhere else, or the choice from the tray menu.
     static class L
@@ -580,6 +580,10 @@ namespace BladeBoss
         public static byte DefaultGpu(Mode m) { return m == Mode.Game ? (byte)2 : (byte)0; }
         public static bool DefaultFan(Mode m) { return m == Mode.Game; }
 
+        // The CPU temperature that cuts the power when it lasts. Game is the laptop's maximum: it keeps its clock and only stays off 100 C,
+        // where the processor would slow itself down.
+        public static int CutAt(Mode m) { return m == Mode.Game ? 98 : 95; }
+
         // fan.txt: one digit per mode. Version 1.0.0 had one switch for all modes and wrote "max" or "auto".
         public static bool[] Fans(string saved)
         {
@@ -776,7 +780,8 @@ namespace BladeBoss
     {
         public const int Hot = 90, Warm = 84, Calm = 78, GpuHot = 83, GpuWarm = 78, GpuCalm = 74;
         const int WarmSeconds = 5, NotEnoughSeconds = 40, CalmSeconds = 20;
-        const int TooHot = 95, TooHotSeconds = 5, TrimEnd = 82, TrimEndSeconds = 30;
+        const int TooHotSeconds = 5, TrimEnd = 82, TrimEndSeconds = 30;
+        public int TooHot = 95; // the mode sets it, see Profile.CutAt
         int warm, cooler, calm, tooHot, trimCalm;
         public int Level; // 0 the laptop decides, 1 fast, 2 full speed
         public bool Blind; // this laptop has no CPU temperature: watch the graphics card, the laptop watches the CPU itself
@@ -1146,6 +1151,11 @@ namespace BladeBoss
             for (int i = 0; i < 4; i++) g.Step(96, 60, 1);
             Check("4 s of 96 C does not cut the power", !g.Trim);
             Check("5 s of 96 C cuts it", g.Step(96, 60, 1) && g.Cut == 1);
+            FanGuard game = new FanGuard(); game.TooHot = Profile.CutAt(Mode.Game);
+            for (int i = 0; i < 300; i++) game.Step(97, 60, 1);
+            Check("game keeps its clock at 97 C with full fans", game.Cut == 0 && game.Level == 2 && Profile.CutAt(Mode.Work) == 95 && Profile.CutAt(Mode.Auto) == 95);
+            for (int i = 0; i < 4; i++) game.Step(98, 60, 1);
+            Check("and gives way only at 98 C", game.Cut == 0 && game.Step(98, 60, 1) && game.Cut == 1);
             for (int i = 0; i < 4; i++) g.Step(96, 60, 1);
             Check("5 s more cut it further", g.Cut == 1 && g.Step(96, 60, 1) && g.Cut == 2);
             for (int i = 0; i < 29; i++) g.Step(80, 60, 1);
