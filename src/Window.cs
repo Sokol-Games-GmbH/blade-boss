@@ -508,7 +508,7 @@ namespace BladeBoss
         }
 
         bool FanMax { get { return fanMax[(int)mode]; } }
-        Profile Wanted { get { Profile p = Profile.Of(mode, Boosted, gpuLevel[(int)mode], FanMax ? 2 : guard.Level); return guard.Trim ? p.Trimmed() : p; } }
+        Profile Wanted { get { Profile p = Profile.Of(mode, Boosted, gpuLevel[(int)mode], FanMax ? 2 : guard.Level); return guard.Trim ? p.Trimmed(guard.Cut) : p; } }
 
         void OnPower(object s, PowerModeChangedEventArgs e)
         {
@@ -536,7 +536,7 @@ namespace BladeBoss
             guard.Blind = Machine.NoTemps;
             if (guard.Step(cpuTemp, gpuTemp, 1))
             {
-                Log("cooling " + guard.Level + (guard.Trim ? " and power cut" : "") + ": CPU " + cpuTemp + ", GPU " + gpuTemp);
+                Log("cooling " + guard.Level + (guard.Trim ? " and power cut " + guard.Cut : "") + ": CPU " + cpuTemp + ", GPU " + gpuTemp);
                 pending = true;
                 if (retryIn <= 0) { ApplyNow(view.Load); Refresh(view.Load); }
             }
@@ -609,10 +609,11 @@ namespace BladeBoss
             if (watts != null) try { view.Watts = watts.NextValue() / 1000; } catch (Exception) { view.Watts = -1; }
             bool measured = Machine.Tested; // watts are known only for the laptop they were measured on
             bool ours = Machine.Tested || (mains && !Machine.NoFanControl); // the fans listen to this program
-            view.Hot = guard.Trim || (guard.Level == 2 && !FanMax && ours);
+            bool cut = guard.Trim && !(guard.Cut == 1 && mode == Mode.Game); // the first step in Game is normal work, not an alarm
+            view.Hot = cut || (guard.Level == 2 && !FanMax && ours);
             view.Alert = error != null ? L.T("Not applied: ", "Не применилось: ") + error
                 : lost > 3 ? L.T("Another program changes the mode (Synapse?)", "Режим сбивает другая программа (Synapse?)")
-                : guard.Trim ? L.T("Very hot, power is reduced", "Очень горячо, мощность снижена")
+                : cut ? L.T("Very hot, power is reduced", "Очень горячо, мощность снижена")
                 : view.Hot ? L.T("Hot, fans at full speed", "Горячо, вентиляторы на полную")
                 : !mains ? L.T("On battery, no boost", "От батареи, без разгона") : "";
             for (int i = 0; i < items.Length; i++) items[i].Checked = (int)mode == i;

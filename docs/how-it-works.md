@@ -10,7 +10,7 @@ Everything here was measured on one laptop, except the section about other model
 | Auto | balanced (0) | ~55 W | 3.8 / 3.2 | balanced |
 | Auto under load | custom 2/X | ~60 W | 3.8 / 3.2 | performance |
 | Work | custom 3/X | ~93 W | 4.0 / 3.2 | performance |
-| Game | custom 3/X | ~109 W | 4.2 / 3.2 | performance |
+| Game | custom 3/X | ~109 W | 4.4 / 3.2 | performance |
 
 X is the GPU level (0, 1, 2), remembered for each mode, like full fans. Game starts with level 2 and full fans, the others with level 0 and
 automatic fans (`Profile.DefaultGpu`, `Profile.DefaultFan`). Under full GPU load the card holds 123 / 132 / 143 W (balanced 144,
@@ -51,10 +51,13 @@ At their top clock the small cores (E) burn a lot of power for almost no extra w
 |---|---|---|
 | Auto, 3800 / 3200 | 60 W, first seconds up to 87 W | 86 °C for a moment, then 79 °C |
 | Work, 4000 / 3200 | 93 W | 88 °C |
-| Game, 4200 / 3200 | 109 W | 93 °C |
-| Game, 4400 / 3000 | 119 W, then the overheat cut | 97 °C |
+| Game, 4400 / 3200 | 115-124 W for 50 s, then 109 W | 94 °C |
+| 4200 / 3200, the first step of the overheat cut in Game | 109 W | 93 °C |
 
-With the graphics card at 100% (130 W) and 8 busy threads in Game the laptop itself lowers the CPU to about 60 W: CPU 87 °C, GPU 78 °C.
+Started on a hot laptop with slow fans, 4400 reached 95-97 °C with all cores busy, that is what the first step is for. 4400 instead of 4200 gives 4%
+more work per second, the same with one busy thread and with 8.
+
+With the graphics card at 100% (130 W) and 8 busy threads in Game the laptop itself lowers the CPU to 60-70 W: CPU mostly 86-89 °C, 92 °C for a moment, GPU 78 °C.
 
 ## Overheat protection
 
@@ -66,7 +69,7 @@ With the graphics card at 100% (130 W) and 8 busy threads in Game the laptop its
 | CPU 90 °C or GPU 83 °C, or still warm after 40 s | full speed |
 | below those warm limits for 20 s | back to 4200 rpm |
 | CPU below 78 °C and GPU below 74 °C for 20 s | back to the laptop's own control |
-| CPU 95 °C for 5 s | clock caps 3800 / 2800 until 30 s below 82 °C |
+| CPU 95 °C for 5 s | clock caps 3800 / 2800 until 30 s below 82 °C. Game first drops to 4200 / 3200, and goes further down after 5 more seconds at 95 °C |
 
 The process runs at high priority. Without that it reacted 5-14 s late under full load.
 
@@ -123,7 +126,7 @@ speed, `0x0D07` for the CPU and GPU levels of custom mode. What differs is in th
 
 - Calm: balanced, or silent in Quiet. Under load: custom with the CPU level one step lower in Auto than in Work and Game. Models
   without custom use gaming mode, only in Game.
-- Clock caps are a share of the highest clock of the processor (`Machine.Turbo`): Quiet 58%, Auto 69%, Work 73%, Game 76%. Small
+- Clock caps are a share of the highest clock of the processor (`Machine.Turbo`): Quiet 58%, Auto 69%, Work 73%, Game 80%. Small
   cores get 58% in all modes but Quiet on Intel 12th to 14th generation, the same kind as on the measured laptop. Other small cores are
   limited only in Work, to 67%. An unknown processor gets no cap.
 - Windows has one cap for each kind of cores. The big ones are the last kind: `PROCFREQMAX` where all cores are the same, `PROCFREQMAX1`

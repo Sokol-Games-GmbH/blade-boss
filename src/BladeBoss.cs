@@ -574,7 +574,7 @@ namespace BladeBoss
         // CPU power each mode holds under a full load, and its fastest core. The window and README.md show the same numbers.
         // The first seconds of a load go higher, see docs/how-it-works.md.
         public static int Watts(Mode m) { return m == Mode.Quiet ? 30 : m == Mode.Auto ? 60 : m == Mode.Work ? 90 : 110; }
-        public static double Ghz(Mode m) { return m == Mode.Quiet ? 3.2 : m == Mode.Auto ? 3.8 : m == Mode.Work ? 4.0 : 4.2; }
+        public static double Ghz(Mode m) { return m == Mode.Quiet ? 3.2 : m == Mode.Auto ? 3.8 : m == Mode.Work ? 4.0 : 4.4; }
         public static int GpuWatts(Mode m, int level) { return m == Mode.Quiet ? 120 : level == 0 ? 125 : level == 1 ? 135 : 145; } // steady, full load
         // Game is the only mode that starts with everything at full: the graphics card and the fans. Both can be switched back by hand.
         public static byte DefaultGpu(Mode m) { return m == Mode.Game ? (byte)2 : (byte)0; }
@@ -594,9 +594,12 @@ namespace BladeBoss
 
         // cooling: 0 the laptop decides, 1 fast, 2 full speed. The controller obeys both only in custom mode,
         // so take the custom step closest in CPU power.
-        public Profile Trimmed() // emergency: full fans are not enough
+        // Emergency: full fans are not enough. Game first gives up only its top step, the clocks it can hold with all cores busy.
+        public Profile Trimmed(int cut)
         {
             Profile p = this;
+            int hold = Machine.Tested ? 4200 : Part(0.76);
+            if (cut == 1 && CapP > hold) { p.CapP = hold; return p; }
             if (Machine.Tested) { p.CapP = Math.Min(CapP, 3800); p.CapE = 2800; return p; }
             p.CapP = Math.Min(CapP, Part(0.64)); p.CapE = Part(0.51);
             if (p.Perf == 4) p.Cpu = 0; else if (p.Perf == 1) p.Perf = 0;
@@ -615,7 +618,7 @@ namespace BladeBoss
         {
             Profile p = new Profile();
             p.Saver = m == Mode.Quiet; p.Best = boosted && !p.Saver;
-            p.CapP = Part(m == Mode.Quiet ? 0.58 : m == Mode.Auto ? 0.69 : m == Mode.Work ? 0.73 : 0.76);
+            p.CapP = Part(m == Mode.Quiet ? 0.58 : m == Mode.Auto ? 0.69 : m == Mode.Work ? 0.73 : 0.80);
             if (SmallCoresHot(Machine.Cpu)) p.CapE = m == Mode.Quiet ? 0 : Part(0.58);
             else p.CapE = m == Mode.Work ? Part(0.67) : 0; // other small cores were never measured
             if (p.Saver) p.Perf = x.Silent ? (byte)5 : (byte)0;
@@ -777,16 +780,17 @@ namespace BladeBoss
         int warm, cooler, calm, tooHot, trimCalm;
         public int Level; // 0 the laptop decides, 1 fast, 2 full speed
         public bool Blind; // this laptop has no CPU temperature: watch the graphics card, the laptop watches the CPU itself
-        public bool Trim; // full speed is not enough: cut the power for a while
+        public int Cut; // full speed is not enough: cut the power for a while, 1 a little, 2 more
+        public bool Trim { get { return Cut > 0; } }
         public bool Step(int cpu, int gpu, int seconds) // true when Level changed
         {
             if (cpu <= 0 && (!Blind || gpu <= 0)) return false; // no reading
             int before = Level;
-            bool trimBefore = Trim;
+            int cutBefore = Cut;
             tooHot = cpu >= TooHot ? tooHot + seconds : 0;
             trimCalm = cpu < TrimEnd ? trimCalm + seconds : 0;
-            if (tooHot >= TooHotSeconds) Trim = true;
-            else if (trimCalm >= TrimEndSeconds) Trim = false;
+            if (tooHot >= TooHotSeconds) { Cut = Math.Min(2, Cut + 1); tooHot = 0; }
+            else if (trimCalm >= TrimEndSeconds) Cut = 0;
             bool isWarm = cpu >= Warm || gpu >= GpuWarm;
             warm = isWarm ? warm + seconds : 0;
             cooler = isWarm ? 0 : cooler + seconds;
@@ -796,7 +800,7 @@ namespace BladeBoss
             else if (Level == 1 && warm >= NotEnoughSeconds) Level = 2;
             else if (Level == 2 && cooler >= CalmSeconds) { Level = 1; calm = 0; }
             else if (Level == 1 && calm >= CalmSeconds) Level = 0;
-            return Level != before || Trim != trimBefore;
+            return Level != before || Cut != cutBefore;
         }
     }
 
@@ -1058,7 +1062,7 @@ namespace BladeBoss
                     for (byte gpu = 0; gpu < 3; gpu++) for (int cooling = 0; cooling < 3; cooling++) for (int bits = 0; bits < 8; bits++)
                     {
                         bool boosted = (bits & 1) != 0; Machine.NoFanControl = (bits & 2) != 0;
-                        Profile p = Profile.Of(m, boosted, gpu, cooling); if ((bits & 4) != 0) p = p.Trimmed();
+                        Profile p = Profile.Of(m, boosted, gpu, cooling); if ((bits & 4) != 0) p = p.Trimmed(2);
                         bool ok = p.Perf == 0 || (p.Perf == 5 && x.Silent) || (p.Perf == 4 && x.Custom) || (p.Perf == 1 && x.Gaming);
                         ok &= p.Cpu <= (x.Boost ? 3 : 2) && p.Gpu <= 2 && !(x.NotBothHigh && p.Cpu == 2 && p.Gpu == 2);
                         ok &= !p.Fan || (x.FullFans && p.Perf == 4);
@@ -1071,7 +1075,7 @@ namespace BladeBoss
             Machine.NoFanControl = false;
             Check(count + " settings of " + (Machine.Known.Length - 1) + " other models stay within what they have " + wrong, wrong == "" && count > 10000);
             Machine.CpuMhz = 0;
-            Check("an unknown CPU gets no clock cap", Profile.Of(Mode.Quiet, false, 0, 0).CapP == 0 && Profile.Of(Mode.Work, true, 0, 0).Trimmed().CapE == 0);
+            Check("an unknown CPU gets no clock cap", Profile.Of(Mode.Quiet, false, 0, 0).CapP == 0 && Profile.Of(Mode.Work, true, 0, 0).Trimmed(2).CapE == 0);
             Machine.Now = own; Machine.CpuMhz = ownMhz;
             List<string> none = new List<string>(), white = new List<string>(); white.Add(@"\\?\hid#vid_1532&pid_0240&mi_02#7");
             Check("models are found by number", Machine.Find("RZ09-0483TEH3", "Razer", none) == Machine.Known[0] && Machine.Find("RZ09-04213EC3", "Razer", none).Pid == "028A");
@@ -1141,11 +1145,14 @@ namespace BladeBoss
             g = new FanGuard(); Check("a hot graphics card counts too", g.Step(70, 83, 1) && g.Level == 2);
             for (int i = 0; i < 4; i++) g.Step(96, 60, 1);
             Check("4 s of 96 C does not cut the power", !g.Trim);
-            Check("5 s of 96 C cuts it", g.Step(96, 60, 1) && g.Trim);
+            Check("5 s of 96 C cuts it", g.Step(96, 60, 1) && g.Cut == 1);
+            for (int i = 0; i < 4; i++) g.Step(96, 60, 1);
+            Check("5 s more cut it further", g.Cut == 1 && g.Step(96, 60, 1) && g.Cut == 2);
             for (int i = 0; i < 29; i++) g.Step(80, 60, 1);
             Check("and it returns after 30 s below 82 C", g.Trim && g.Step(80, 60, 1) && !g.Trim);
-            Check("the cut never raises a cap", Profile.Of(Mode.Quiet, false, 0, 2).Trimmed().CapP == 3200 && Profile.Of(Mode.Game, true, 2, 2).Trimmed().CapP == 3800);
-            bool raised = false; foreach (Mode m in Enum.GetValues(typeof(Mode))) { Profile p = Profile.Of(m, true, 0, 2); raised |= p.Trimmed().CapP > p.CapP || (p.CapE > 0 && p.Trimmed().CapE >= p.CapE); }
+            Check("the cut never raises a cap", Profile.Of(Mode.Quiet, false, 0, 2).Trimmed(1).CapP == 3200 && Profile.Of(Mode.Game, true, 2, 2).Trimmed(2).CapP == 3800);
+            Check("game first drops to what it can hold, work goes straight down", Profile.Of(Mode.Game, true, 2, 2).Trimmed(1).CapP == 4200 && Profile.Of(Mode.Work, true, 0, 2).Trimmed(1).CapP == 3800);
+            bool raised = false; foreach (Mode m in Enum.GetValues(typeof(Mode))) { Profile p = Profile.Of(m, true, 0, 2); raised |= p.Trimmed(1).CapP > p.CapP || p.Trimmed(2).CapP > p.CapP || (p.CapE > 0 && p.Trimmed(2).CapE >= p.CapE); }
             Check("the cut lowers the small cores in every mode", !raised);
             Check("small cores are limited only where they are known to be hot", Profile.SmallCoresHot("i9-13950HX") && Profile.SmallCoresHot("i7-12800H") && Profile.SmallCoresHot("i9-14900HX") && !Profile.SmallCoresHot("i7-10750H") && !Profile.SmallCoresHot("i7-11800H") && !Profile.SmallCoresHot("Ultra 9 275HX") && !Profile.SmallCoresHot("Ryzen 9 8945HS"));
             g = new FanGuard(); g.Step(95, 60, 1);

@@ -43,11 +43,11 @@ You pick a mode and forget about it:
 | Quiet | reading, video, night | about 30 W | 3.2 GHz | about 75 °C |
 | Auto | everyday use, turn it on and forget | about 60 W | 3.8 GHz | about 80 °C |
 | Work | long heavy tasks: rendering, video export, compiling | about 90 W | 4.0 GHz | about 88 °C |
-| Game | games: graphics on High, fans at full speed | about 110 W | 4.2 GHz | about 93 °C |
+| Game | games: graphics on High, fans at full speed | about 110 W | 4.4 GHz | about 94 °C |
 
 We measured this on an i9-13950HX with an RTX 4090, with all cores busy for a minute. Yours will differ. On another
 processor the clock caps are the same share of its highest clock. The "max" next to the CPU watts in the window is the same number as here.
-In the first seconds of a heavy load the laptop can go above it for a moment, up to about 85 W in Auto.
+In the first seconds of a heavy load the laptop can go above it for a moment, up to about 85 W in Auto and 125 W in Game.
 
 - Auto stays quiet and raises the power by itself when the CPU or GPU is busy for more than 10 seconds.
 - The fans react to heat in every mode. At 84 °C they speed up, at 90 °C (83 °C for the GPU) they go to full speed at once,
@@ -62,7 +62,7 @@ In the first seconds of a heavy load the laptop can go above it for a moment, up
 - English and Russian. It follows the Windows language, or you can choose in the tray menu.
 
 Why the clock caps: without them one busy core on our test CPU jumps to 5.3 GHz, takes up to 79 W and hits 96 °C with almost no
-work done. The price is single-core speed. Compared with 5.3 GHz it can be up to 21% lower in Game and 28% lower in Auto.
+work done. The price is single-core speed. Compared with 5.3 GHz it can be up to 17% lower in Game and 28% lower in Auto.
 
 ## Supported laptops
 
