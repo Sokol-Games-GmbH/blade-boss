@@ -11,14 +11,14 @@ using System.Threading;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
-namespace BladeControl
+namespace BladeBoss
 {
     struct Sample { public int Cpu, Gpu, CpuTemp, GpuTemp; public double CpuWatts, GpuWatts; }
 
     // What the window shows; filled by Tray every tick.
     sealed class View
     {
-        public Mode Mode; public bool Boosted, AutoStart, Error, FanMax;
+        public Mode Mode; public bool Boosted, AutoStart, Error, FanMax, NoLevels, NoFans; // No...: this laptop does not have it
         public byte GpuLevel;
         public int Load, Temp = -1; public double Watts = -1, Ghz = -1, MaxWatts = -1, MaxGhz = -1;
         public int GpuLoad = -1, GpuTemp = -1; public double GpuWatts = -1, GpuGhz = -1, GpuMaxWatts = -1, GpuMaxGhz = -1;
@@ -40,7 +40,7 @@ namespace BladeControl
         readonly Rectangle[] modes = { new Rectangle(M, 398, Col, 50), new Rectangle(Second, 398, Col, 50), new Rectangle(M, 458, Col, 50), new Rectangle(Second, 458, Col, 50) };
         readonly Rectangle[] levels = { new Rectangle(156, 526, 74, 38), new Rectangle(239, 526, 74, 38), new Rectangle(322, 526, 74, 38) };
         readonly Rectangle[] fans = { new Rectangle(156, 574, 115, 38), new Rectangle(281, 574, 115, 38) };
-        readonly Rectangle close = new Rectangle(W - 48, 0, 48, 48), auto = new Rectangle(M, 644, Inner, 32), version = new Rectangle(226, 14, 50, 28), update = new Rectangle(280, 14, 90, 26);
+        readonly Rectangle close = new Rectangle(W - 48, 0, 48, 48), auto = new Rectangle(M, 644, Inner, 32), version = new Rectangle(188, 14, 50, 28), update = new Rectangle(242, 14, 90, 26);
         Bitmap logo;
         int hot = -1; // 0..3 modes, 4 close, 5 autostart, 6..8 gpu level, 9..10 fans, 11 version, 12 update
         Point grab; bool dragging;
@@ -49,7 +49,7 @@ namespace BladeControl
         public Panel(View view, Icon icon)
         {
             v = view;
-            Text = "Blade Control"; Icon = icon;
+            Text = "Blade Boss"; Icon = icon;
             FormBorderStyle = FormBorderStyle.None; StartPosition = FormStartPosition.Manual; AutoScaleMode = AutoScaleMode.None;
             DoubleBuffered = true; KeyPreview = true; BackColor = Back;
         }
@@ -95,8 +95,8 @@ namespace BladeControl
             if (v.Update != "" && v.Note == "" && update.Contains(l)) return 12;
             if (version.Contains(l)) return 11;
             for (int i = 0; i < 4; i++) if (modes[i].Contains(l)) return i;
-            if (v.Mode != Mode.Quiet) for (int i = 0; i < 3; i++) if (levels[i].Contains(l)) return 6 + i;
-            for (int i = 0; i < 2; i++) if (fans[i].Contains(l)) return 9 + i;
+            if (v.Mode != Mode.Quiet && !v.NoLevels) for (int i = 0; i < 3; i++) if (levels[i].Contains(l)) return 6 + i;
+            for (int i = 0; i < (v.NoFans ? 1 : 2); i++) if (fans[i].Contains(l)) return 9 + i;
             return auto.Contains(l) ? 5 : -1;
         }
         protected override void OnMouseMove(MouseEventArgs e)
@@ -138,6 +138,13 @@ namespace BladeControl
             if (!fonts.TryGetValue(key, out f)) fonts[key] = f = new Font(bold ? "Segoe UI Semibold" : "Segoe UI", px, GraphicsUnit.Pixel);
             return f;
         }
+        // A long line loses its last parts, the model name always stays.
+        string Fit(Graphics g, string s, float px, float room)
+        {
+            const string Dot = "  ·  ";
+            while (s.LastIndexOf(Dot) > 0 && g.MeasureString(s, F(px, false), 9999, StringFormat.GenericTypographic).Width > room) s = s.Substring(0, s.LastIndexOf(Dot));
+            return s;
+        }
         void Say(Graphics g, string s, float px, bool bold, Color c, RectangleF r, StringAlignment h)
         {
             using (SolidBrush b = new SolidBrush(c))
@@ -169,7 +176,7 @@ namespace BladeControl
             int px = (int)Math.Round(42 * k);
             if (logo == null || logo.Width != px) { if (logo != null) logo.Dispose(); logo = Logo.Draw(px, Green); }
             g.DrawImage(logo, new RectangleF(M - 2, 18, 42, 42));
-            Say(g, "BLADE CONTROL", 18, true, Green, new RectangleF(74, 14, 150, 26), StringAlignment.Near);
+            Say(g, "BLADE BOSS", 18, true, Green, new RectangleF(74, 14, 112, 26), StringAlignment.Near);
             Say(g, v.Note != "" ? v.Note : "v" + App.Version, 14, false, hot == 11 ? Color.White : Dim, new RectangleF(version.X, 15, 146, 26), StringAlignment.Near);
             if (v.Update != "" && v.Note == "")
             {
@@ -177,7 +184,7 @@ namespace BladeControl
                 Say(g, L.T("UPDATE", "ОБНОВИТЬ"), 14, true, Color.Black, update, StringAlignment.Center);
             }
             using (Pen p = new Pen(hot == 4 ? Color.White : Dim, 1.8f)) { g.DrawLine(p, W - 37, 21, W - 24, 34); g.DrawLine(p, W - 24, 21, W - 37, 34); }
-            Say(g, v.Hardware, 14, false, Dim, new RectangleF(74, 40, W - M - 74, 20), StringAlignment.Near);
+            Say(g, Fit(g, v.Hardware, 14, W - M - 74), 14, false, Dim, new RectangleF(74, 40, W - M - 74, 20), StringAlignment.Near);
 
             Meter(g, M, L.T("PROCESSOR", "ПРОЦЕССОР"), Green, v.Load, v.Temp, v.Watts, v.MaxWatts, v.Ghz, v.MaxGhz);
             Meter(g, Second, L.T("GRAPHICS", "ВИДЕОКАРТА"), Blue, v.GpuLoad, v.GpuTemp, v.GpuWatts, v.GpuMaxWatts, v.GpuGhz, v.GpuMaxGhz);
@@ -187,14 +194,14 @@ namespace BladeControl
             string[] levelNames = { L.T("LOW", "МИН"), L.T("MID", "СРЕДН"), L.T("HIGH", "МАКС") };
             for (int i = 0; i < 4; i++) Button(g, modes[i], i, (int)v.Mode == i, false, names[i], 17);
 
-            bool own = v.Mode == Mode.Quiet; // silent mode limits the card itself
+            bool own = v.Mode == Mode.Quiet || v.NoLevels; // silent mode limits the card itself
             Say(g, L.T("Graphics", "Видеокарта"), 15, false, Dim, new RectangleF(M, 526, 128, 38), StringAlignment.Near);
             for (int i = 0; i < 3; i++) Button(g, levels[i], 6 + i, !own && v.GpuLevel == i, own, levelNames[i], 15);
 
             Say(g, L.T("Fans", "Вентиляторы"), 15, false, Dim, new RectangleF(M, 572, 128, 20), StringAlignment.Near);
             // one number: the two fans always run within 100-200 rpm of each other
             Say(g, v.Fan1 < 0 ? "—" : Math.Max(v.Fan1, v.Fan2) + " " + L.T("rpm", "об/мин"), 15, true, Color.White, new RectangleF(M, 593, 128, 20), StringAlignment.Near);
-            for (int i = 0; i < 2; i++) Button(g, fans[i], 9 + i, v.FanMax == (i == 1), false, i == 0 ? L.T("AUTO", "АВТО") : L.T("MAX", "МАКС"), 15);
+            for (int i = 0; i < 2; i++) Button(g, fans[i], 9 + i, (v.FanMax && !v.NoFans) == (i == 1), v.NoFans && i == 1, i == 0 ? L.T("AUTO", "АВТО") : L.T("MAX", "МАКС"), 15);
 
             Say(g, v.Alert, 14, false, v.Error || v.Hot ? Red : Color.White, new RectangleF(M, 621, Inner, 20), StringAlignment.Near);
             Say(g, L.T("Start with Windows", "Запуск с Windows"), 15, false, hot == 5 ? Color.White : Dim, new RectangleF(M, 644, 300, 32), StringAlignment.Near);
@@ -266,7 +273,7 @@ namespace BladeControl
         public string Name()
         {
             StringBuilder b = new StringBuilder(96);
-            return ok && Native.nvmlDeviceGetName(device, b, 96) == 0 ? b.ToString().Replace("NVIDIA ", "").Replace("GeForce ", "").Replace(" Laptop GPU", "") : "";
+            return ok && Native.nvmlDeviceGetName(device, b, 96) == 0 ? b.ToString().Replace("NVIDIA ", "").Replace("GeForce ", "").Replace(" Laptop GPU", "").Replace(" with Max-Q Design", "") : "";
         }
         public void Fill(View v)
         {
@@ -283,7 +290,7 @@ namespace BladeControl
 
     sealed class Tray : ApplicationContext
     {
-        const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run", RunName = "BladeControl";
+        const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run", RunName = "BladeBoss";
         const int TickSeconds = 2, CheckSeconds = 10, FirstUpdateCheck = 20, UpdateCheckSeconds = 24 * 3600, UpdateRetrySeconds = 3600;
         public const int HistoryPoints = 600 / TickSeconds;
         readonly double baseGhz = BaseClock();
@@ -294,7 +301,7 @@ namespace BladeControl
         {
             string near = AppDomain.CurrentDomain.BaseDirectory;
             if (File.Exists(Path.Combine(near, "mode.txt"))) return near;
-            return Directory.CreateDirectory(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BladeControl")).FullName;
+            return Directory.CreateDirectory(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BladeBoss")).FullName;
         }
         readonly NotifyIcon icon = new NotifyIcon();
         readonly ToolStripMenuItem[] items = new ToolStripMenuItem[4];
@@ -338,7 +345,7 @@ namespace BladeControl
             Paint(Color.FromArgb(68, 214, 44));
             icon.Visible = true;
 
-            view.Hardware = Machine.Model + "  ·  " + Machine.Cpu + (gpu.Name() == "" ? "" : "  ·  " + gpu.Name());
+            view.Hardware = Machine.Name + "  ·  " + Machine.Cpu + (gpu.Name() == "" ? "" : "  ·  " + gpu.Name());
             panel = new Panel(view, current);
             panel.Chosen = Choose;
             panel.LevelChosen = ChooseLevel;
@@ -374,9 +381,9 @@ namespace BladeControl
             string file = Path.Combine(dir, "untested.txt");
             if (!File.Exists(file))
             {
-                string q = string.Format(L.T("Blade Control was made and tested on a Razer Blade 16 2023.\n\nYour laptop is {0}. Owners of this model report that the same commands work, but nobody has checked it with this program yet. It will change power limits and fan modes.\n\nDo you want to use it?",
-                    "Blade Control сделана и проверена на Razer Blade 16 2023.\n\nУ тебя {0}. Владельцы этой модели пишут, что те же команды на ней работают, но с этой программой её ещё никто не проверял. Программа будет менять ограничения мощности и режимы вентиляторов.\n\nПользоваться?"), Machine.Model);
-                if (MessageBox.Show(q, "Blade Control", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
+                string q = string.Format(L.T("Your laptop is a {0}. It understands the same commands, but nobody has checked it with this program yet. It will change power limits and fan modes.\n\nDo you want to use it?",
+                    "У тебя {0}. Эта модель понимает те же команды, но с этой программой её ещё никто не проверял. Программа будет менять ограничения мощности и режимы вентиляторов.\n\nПользоваться?"), Machine.Name);
+                if (MessageBox.Show(q, "Blade Boss", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) { Machine.Refusal = L.T("the answer was No", "выбран ответ «Нет»"); return; }
                 Write(file, "yes");
             }
             Machine.Agreed = true;
@@ -516,7 +523,7 @@ namespace BladeControl
             try
             {
                 if (sensors == null) sensors = Laptop.Open();
-                int[] t = sensors.GetTemps(); cpuTemp = t[0]; gpuTemp = t[1];
+                int[] t = sensors.GetTemps(); cpuTemp = t[0]; gpuTemp = t[1] > 0 ? t[1] : view.GpuTemp;
                 int a = sensors.GetFanRpm(1), b = sensors.GetFanRpm(2);
                 if (a > 0 || view.Fan1 < 0) view.Fan1 = a; // right after a mode change the controller reports 0 for a moment
                 if (b > 0 || view.Fan2 < 0) view.Fan2 = b;
@@ -524,6 +531,7 @@ namespace BladeControl
             catch (Exception) { if (sensors != null) sensors.Dispose(); sensors = null; view.Fan1 = view.Fan2 = -1; }
             view.Temp = cpuTemp;
             hotCpu = Math.Max(hotCpu, cpuTemp); hotGpu = Math.Max(hotGpu, gpuTemp);
+            guard.Blind = Machine.NoTemps;
             if (guard.Step(cpuTemp, gpuTemp, 1))
             {
                 Log("cooling " + guard.Level + (guard.Trim ? " and power cut" : "") + ": CPU " + cpuTemp + ", GPU " + gpuTemp);
@@ -580,6 +588,7 @@ namespace BladeControl
         void Check()
         {
             checkIn = CheckSeconds;
+            if (Machine.Untested && !mains) return; // nothing was set there
             try
             {
                 using (Laptop l = Laptop.Open())
@@ -594,10 +603,11 @@ namespace BladeControl
 
         void Refresh(int load)
         {
-            view.Mode = mode; view.GpuLevel = gpuLevel[(int)mode]; view.FanMax = fanMax; view.GpuMaxWatts = Machine.Tested ? Profile.GpuWatts(mode, gpuLevel[(int)mode]) : -1; view.Boosted = Boosted; view.Load = load; view.Error = error != null || lost > 3;
+            view.Mode = mode; view.GpuLevel = gpuLevel[(int)mode]; view.FanMax = fanMax; view.NoLevels = Machine.Untested && !Machine.Now.Custom; view.NoFans = Machine.NoFanControl; view.GpuMaxWatts = Machine.Tested ? Profile.GpuWatts(mode, gpuLevel[(int)mode]) : -1; view.Boosted = Boosted; view.Load = load; view.Error = error != null || lost > 3;
             if (watts != null) try { view.Watts = watts.NextValue() / 1000; } catch (Exception) { view.Watts = -1; }
             bool measured = Machine.Tested; // watts are known only for the laptop they were measured on
-            view.Hot = guard.Trim || (guard.Level == 2 && !fanMax);
+            bool ours = Machine.Tested || (mains && !Machine.NoFanControl); // the fans listen to this program
+            view.Hot = guard.Trim || (guard.Level == 2 && !fanMax && ours);
             view.Alert = error != null ? L.T("Not applied: ", "Не применилось: ") + error
                 : lost > 3 ? L.T("Another program changes the mode (Synapse?)", "Режим сбивает другая программа (Synapse?)")
                 : guard.Trim ? L.T("Very hot, power is reduced", "Очень горячо, мощность снижена")
@@ -605,12 +615,13 @@ namespace BladeControl
                 : !mains ? L.T("On battery, no boost", "От батареи, без разгона") : "";
             for (int i = 0; i < items.Length; i++) items[i].Checked = (int)mode == i;
             string tip = Name(mode) + ": " + (view.Temp > 0 ? view.Temp + "°C, " : "") + L.T("CPU ", "ЦП ") + load + "%" + (view.Watts < 0 ? "" : string.Format(", {0:0} ", view.Watts) + L.T("W", "Вт"));
-            icon.Text = view.Error ? L.T("Blade Control: error", "Blade Control: есть ошибка") : tip;
+            icon.Text = view.Error ? L.T("Blade Boss: error", "Blade Boss: есть ошибка") : tip;
             Paint(view.Error ? Color.Gray : Boosted ? Color.OrangeRed : mode == Mode.Quiet ? Color.SteelBlue : Color.FromArgb(68, 214, 44));
             if (!panel.Visible) return;
             view.AutoStart = AutostartOn();
             if (speed != null) try { view.Ghz = speed.NextValue() * baseGhz / 100; } catch (Exception) { view.Ghz = -1; }
-            view.MaxGhz = mains ? Profile.Ghz(mode) : -1;
+            int cap = measured ? 0 : Profile.Of(mode, false, 0, 0).CapP;
+            view.MaxGhz = !mains ? -1 : measured ? Profile.Ghz(mode) : cap > 0 ? cap / 1000.0 : -1;
             view.MaxWatts = !mains || !measured ? -1 : Profile.PeakWatts(mode); // one steady number that also covers the first seconds of a load
             panel.Invalidate();
         }
@@ -668,7 +679,7 @@ namespace BladeControl
         {
             try
             {
-                string f = Path.Combine(dir, "blade-control.log");
+                string f = Path.Combine(dir, "blade-boss.log");
                 if (File.Exists(f) && new FileInfo(f).Length > 200000) File.Delete(f);
                 File.AppendAllText(f, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss ") + s + Environment.NewLine, Encoding.UTF8);
             }

@@ -1,4 +1,4 @@
-// Blade Control: tray tool for Razer Blade 16 (2023), RZ09-0483, USB 1532:029F.
+// Blade Boss: tray tool for Razer Blade laptops. Made and tested on a Blade 16 (2023), RZ09-0483, USB 1532:029F.
 // Copyright (c) 2026 Sokol Games GmbH, MIT License.
 // HID protocol facts come from https://github.com/tdakhran/razer-ctl (see README).
 // Built with the in-box .NET Framework compiler (C# 5): no newer syntax here.
@@ -14,14 +14,14 @@ using System.Windows.Forms;
 using Microsoft.Win32;
 using Microsoft.Win32.SafeHandles;
 
-[assembly: System.Reflection.AssemblyTitle("Blade Control")]
-[assembly: System.Reflection.AssemblyProduct("Blade Control")]
+[assembly: System.Reflection.AssemblyTitle("Blade Boss")]
+[assembly: System.Reflection.AssemblyProduct("Blade Boss")]
 [assembly: System.Reflection.AssemblyCompany("Sokol Games GmbH")]
 [assembly: System.Reflection.AssemblyCopyright("Copyright (c) 2026 Sokol Games GmbH, MIT License")]
-[assembly: System.Reflection.AssemblyVersion(BladeControl.App.Version)]
-[assembly: System.Reflection.AssemblyInformationalVersion(BladeControl.App.Version)]
+[assembly: System.Reflection.AssemblyVersion(BladeBoss.App.Version)]
+[assembly: System.Reflection.AssemblyInformationalVersion(BladeBoss.App.Version)]
 
-namespace BladeControl
+namespace BladeBoss
 {
     // The only place with the version number: window, exe properties, `blade-cli version`, tools/release.sh.
     static class App { public const string Version = "1.0.0"; }
@@ -33,40 +33,137 @@ namespace BladeControl
         public static string T(string en, string ru) { return Ru ? ru : en; }
     }
 
-    // What this program runs on, for the window header.
+    sealed class Model
+    {
+        public readonly string Sku, Pid, Name; readonly string can; public readonly int MaxRpm;
+        public Model(string sku, string pid, string name, string traits, int maxRpm) { Sku = sku; Pid = pid; Name = name; can = traits; MaxRpm = maxRpm; }
+        public bool Silent { get { return can.IndexOf('s') >= 0; } }
+        public bool Custom { get { return can.IndexOf('c') >= 0; } }
+        public bool Gaming { get { return can.IndexOf('g') >= 0; } }
+        public bool Boost { get { return can.IndexOf('3') >= 0; } }
+        public bool FullFans { get { return can.IndexOf('x') >= 0; } }
+        public bool FixedInCustom { get { return can.IndexOf('m') >= 0; } }
+        public bool NotBothHigh { get { return can.IndexOf('l') >= 0; } }
+    }
+
+    // What this program runs on.
     static class Machine
     {
         const string Hw = @"HKEY_LOCAL_MACHINE\HARDWARE\DESCRIPTION\System\";
         static string Reg(string key, string name) { return Convert.ToString(Registry.GetValue(Hw + key, name, "")).Trim(); }
         public static string Sku { get { return Reg("BIOS", "SystemSKU"); } }
-        // Model number, USB id of the controller, year. The first one is measured and used by the author. For the others owners report
-        // that the same commands work (razer-ctl, its fork by blauzim, issue 19), but nobody has checked them with this program.
-        static readonly string[][] Known = {
-            new string[] { "RZ09-0483", "029F", "2023" }, new string[] { "RZ09-0510", "02B7", "2024" },
-            new string[] { "RZ09-0421", "028A", "2022" }, new string[] { "RZ09-0423", "028B", "2022" } };
-        static string[] Row { get { string sku = Sku; foreach (string[] k in Known) if (sku.StartsWith(k[0])) return k; return null; } }
-        public static bool Tested { get { return Row == Known[0]; } }
-        public static bool Untested { get { return Row != null && Row != Known[0]; } }
+        // The first row is the author's laptop, everything about it is measured. The others come from public research (docs/how-it-works.md):
+        // the same commands, but nobody has checked them with this program. A longer model number wins over a shorter one.
+        // Letters: s silent mode, c custom mode with CPU and GPU levels, g gaming mode instead of it, 3 CPU level "boost",
+        // x full fan speed command, m fixed fan speed also in custom mode (the others take it only in balanced and gaming), l CPU and GPU must not both be high. The number is the highest fixed fan speed.
+        public static readonly Model[] Known = {
+            new Model("RZ09-0483", "029F", "Blade 16 2023", "scx3", 5000),
+            new Model("RZ09-0581", "02E0", "Blade 16 2026", "sclm", 5000), new Model("RZ09-0582", "02E1", "Blade 18 2026", "sc3m", 5200),
+            new Model("RZ09-0528", "02C6", "Blade 16 2025", "sclm", 5000), new Model("RZ09-0529", "02C7", "Blade 18 2025", "sc3m", 5200),
+            new Model("RZ09-0530", "02C5", "Blade 14 2025", "scl", 5500),
+            new Model("RZ09-0508", "02B6", "Blade 14 2024", "scx3", 5400), new Model("RZ09-0510", "02B7", "Blade 16 2024", "scx3", 5200),
+            new Model("RZ09-0509", "02B8", "Blade 18 2024", "scx3", 5300),
+            new Model("RZ09-0482", "029D", "Blade 14 2023", "scxl", 5000), new Model("RZ09-0484", "02A0", "Blade 18 2023", "scx3", 3800),
+            new Model("RZ09-0485", "029E", "Blade 15 2023", "sc3", 5200),
+            new Model("RZ09-0427", "028C", "Blade 14 2022", "sc3", 5400), new Model("RZ09-0421", "028A", "Blade 15 2022", "sc3", 5200),
+            new Model("RZ09-0423", "028B", "Blade 17 2022", "sc3", 3800),
+            new Model("RZ09-0370", "0270", "Blade 14 2021", "c3", 5400), new Model("RZ09-0406", "0279", "Blade 17 2021", "c3", 4300),
+            new Model("RZ09-0409", "0276", "Blade 15 2021", "c3", 5200), new Model("RZ09-0367", "026D", "Blade 15 2021", "c3", 5300),
+            new Model("RZ09-0368", "026E", "Blade Pro 17 2021", "c3", 4300),
+            new Model("RZ09-0369", "026F", "Blade 15 2021", "g", 5400), new Model("RZ09-0410", "027A", "Blade 15 2021", "g", 5400),
+            new Model("RZ09-0330", "0253", "Blade 15 2020", "c", 5300), new Model("RZ09-0328", "0255", "Blade 15 2020", "scl", 5500),
+            new Model("RZ09-0351", "0268", "Blade 15 2020", "g", 5200), new Model("RZ09-0329", "0256", "Blade Pro 17 2020", "c", 4300),
+            new Model("RZ09-03102", "0252", "Blade Stealth 2020", "g", 5500), new Model("RZ09-0327", "0259", "Blade Stealth 2020", "g", 5500),
+            new Model("RZ09-0301", "0245", "Blade 15 2019", "c", 5300), new Model("RZ09-0313", "024B", "Blade 15 2019", "c", 5300),
+            new Model("RZ09-03135", "024D", "Blade 15 Studio 2019", "c", 5300), new Model("RZ09-0300", "0246", "Blade 15 2019", "g", 5500),
+            new Model("RZ09-0288", "023A", "Blade 15 2019", "g", 5300),
+            new Model("RZ09-0287", "0234", "Blade Pro 17 2019", "c", 5200), new Model("RZ09-0314", "024C", "Blade Pro 17 2019", "c", 5200),
+            new Model("RZ09-0310", "024A", "Blade Stealth 2019", "g", 5500), new Model("RZ09-0281", "0239", "Blade Stealth 2019", "g", 5300),
+            new Model("RZ09-0238", "0233", "Blade 15 2018", "g", 5000), new Model("RZ09-0238", "0240", "Blade 15 2018", "g", 5000),
+            new Model("RZ09-0270", "023B", "Blade 15 2018", "g", 5300) };
+
+        static Model now; static bool looked;
+        public static Model Now { get { if (!looked) { now = Find(Sku, Reg("BIOS", "SystemManufacturer"), Laptop.HidPaths()); looked = true; } return now; } set { now = value; looked = true; } } // set: tests only
+
+        // By the model number from the BIOS. The USB id decides between twins, and replaces the number where the BIOS has none.
+        public static Model Find(string sku, string maker, List<string> usb)
+        {
+            bool numbered = sku.StartsWith("RZ09-");
+            if (!numbered && maker.IndexOf("Razer", StringComparison.OrdinalIgnoreCase) < 0) return null;
+            Model best = null; bool bestSeen = false;
+            foreach (Model m in Known)
+            {
+                if (numbered && !sku.StartsWith(m.Sku)) continue;
+                bool seen = usb.Exists(delegate(string p) { return p.IndexOf("vid_1532&pid_" + m.Pid, StringComparison.OrdinalIgnoreCase) >= 0; });
+                if (!numbered && !seen) continue;
+                if (best == null || m.Sku.Length > best.Sku.Length || (m.Sku.Length == best.Sku.Length && seen && !bestSeen)) { best = m; bestSeen = seen; }
+            }
+            return best;
+        }
+
+        public static bool Tested { get { return Now == Known[0]; } }
+        public static bool Untested { get { return Now != null && Now != Known[0]; } }
         public static bool Agreed; // the owner of an untested laptop said yes, and its controller answers as expected
         public static bool Supported { get { return Tested || (Untested && Agreed); } }
-        public static string Pid { get { return Row[1]; } }
         public static string Refusal = null;
-        public static string Model
+        // What an untested laptop turned out not to have.
+        public static bool NoTemps, NoTach, NoFanControl;
+        public static string Name
         {
             get
             {
+                if (Now != null) return "Razer " + Now.Name;
                 string m = Reg("BIOS", "SystemProductName");
                 int i = m.IndexOf(" - RZ");
-                if (i > 0) m = m.Substring(0, i);
-                return "Razer " + m + (Row != null ? " " + Row[2] : "");
+                return "Razer " + (i > 0 ? m.Substring(0, i) : m);
             }
         }
+
+        // The highest clock of every CPU these laptops were sold with, from Intel and AMD. Windows does not tell it.
+        static readonly string[] Turbo = {
+            "8565U 4600", "8750H 4100", "1065G7 3900", "9750H 4500", "9880H 4800", "1165G7 4700", "10750H 5000", "10870H 5000", "10875H 5100",
+            "11800H 4600", "11900H 4900", "11980HK 5000", "12700H 4700", "12800H 4800", "12900H 5000", "12900HK 5000",
+            "13700H 5000", "13800H 5200", "13900H 5400", "13900HX 5400", "13950HX 5500", "13980HX 5600", "14900HX 5800",
+            "275HX 5400", "285HX 5500", "290HX 5500", "386H 4900", "5900HX 4600", "6900HX 4900", "7940HS 5200", "8945HS 5200", "365 5000", "370 5100" };
+        public static int MaxMhz(string cpu) // 0 = unknown: the program then sets no clock cap
+        {
+            foreach (string t in Turbo)
+            {
+                string[] p = t.Split(' ');
+                if (System.Text.RegularExpressions.Regex.IsMatch(cpu, @"(^|[ -])" + p[0] + "$")) return int.Parse(p[1]);
+            }
+            return 0;
+        }
+        static int maxMhz = -1;
+        public static int CpuMhz { get { if (maxMhz < 0) maxMhz = MaxMhz(Cpu); return maxMhz; } set { maxMhz = value; } }
+
+        // Windows has a separate clock cap for every kind of cores. The big ones are the last class: 0 where all cores are the same,
+        // 1 with small cores (Intel since 2022), 2 where there are three kinds.
+        static int big = -1;
+        public static int BigCores
+        {
+            get
+            {
+                if (big >= 0) return big;
+                int size = 0, high = 0;
+                Native.GetLogicalProcessorInformationEx(0, IntPtr.Zero, ref size);
+                IntPtr b = Marshal.AllocHGlobal(Math.Max(size, 1));
+                try
+                {
+                    if (size > 0 && Native.GetLogicalProcessorInformationEx(0, b, ref size))
+                        for (int i = 0; i < size; i += Marshal.ReadInt32(b, i + 4)) high = Math.Max(high, Marshal.ReadByte(b, i + 9));
+                }
+                finally { Marshal.FreeHGlobal(b); }
+                return big = Math.Min(high, 2);
+            }
+        }
+
         public static string Cpu
         {
             get
             {
                 string n = Reg(@"CentralProcessor\0", "ProcessorNameString");
-                System.Text.RegularExpressions.Match m = System.Text.RegularExpressions.Regex.Match(n, @"i\d-\w+|Ultra \d \w+|Ryzen .*?\d{4}\w*");
+                System.Text.RegularExpressions.Match m = System.Text.RegularExpressions.Regex.Match(n, @"i\d-\w+|Ultra \d \w+|Ryzen (AI )?\d (HX )?\w+");
                 return m.Success ? m.Value : n;
             }
         }
@@ -75,14 +172,14 @@ namespace BladeControl
     // Asks GitHub for the newest release. It only looks: the user downloads and replaces the program himself.
     static class Updates
     {
-        public const string Page = "https://github.com/Sokol-Games-GmbH/blade-control/releases/latest";
-        public static string Api = "https://api.github.com/repos/Sokol-Games-GmbH/blade-control/releases/latest"; // not const: tests replace it
+        public const string Page = "https://github.com/Sokol-Games-GmbH/blade-boss/releases/latest";
+        public static string Api = "https://api.github.com/repos/Sokol-Games-GmbH/blade-boss/releases/latest"; // not const: tests replace it
 
         public static string Latest() // "" = the answer makes no sense; throws when GitHub can't be reached
         {
             ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072; // TLS 1.2, not on by default in this .NET
             HttpWebRequest r = (HttpWebRequest)WebRequest.Create(Api);
-            r.UserAgent = "BladeControl/" + App.Version; r.Accept = "application/vnd.github+json";
+            r.UserAgent = "BladeBoss/" + App.Version; r.Accept = "application/vnd.github+json";
             r.Timeout = r.ReadWriteTimeout = 10000;
             using (WebResponse a = r.GetResponse())
             using (StreamReader t = new StreamReader(a.GetResponseStream(), Encoding.UTF8)) return Parse(t.ReadToEnd());
@@ -99,7 +196,7 @@ namespace BladeControl
         }
     }
 
-    // The fan: exe icon (assets/blade-control.ico, made by `blade-cli icon`) and tray icon, where the colour shows the state.
+    // The fan: exe icon (assets/blade-boss.ico, made by `blade-cli icon`) and tray icon, where the colour shows the state.
     static class Logo
     {
         static System.Drawing.PointF At(float c, float r, double deg) { return new System.Drawing.PointF((float)(c + r * Math.Cos(deg * Math.PI / 180)), (float)(c + r * Math.Sin(deg * Math.PI / 180))); }
@@ -194,6 +291,7 @@ namespace BladeControl
         [DllImport("setupapi.dll")] public static extern bool SetupDiDestroyDeviceInfoList(IntPtr s);
         [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
         public static extern SafeFileHandle CreateFile(string n, uint access, uint share, IntPtr sec, uint disp, uint flags, IntPtr t);
+        [DllImport("kernel32.dll", SetLastError = true)] public static extern bool GetLogicalProcessorInformationEx(int relation, IntPtr buffer, ref int size);
         [DllImport("kernel32.dll")] public static extern bool GetSystemTimes(out long idle, out long kernel, out long user);
         [DllImport("powrprof.dll")] public static extern uint PowerWriteACValueIndex(IntPtr root, ref Guid scheme, ref Guid sub, ref Guid setting, uint value);
         [DllImport("powrprof.dll")] public static extern uint PowerReadACValueIndex(IntPtr root, ref Guid scheme, ref Guid sub, ref Guid setting, out uint value);
@@ -264,7 +362,7 @@ namespace BladeControl
             if (!Machine.Supported) throw new InvalidOperationException(Machine.Refusal ?? L.T("this laptop is not supported", "этот ноутбук не поддерживается"));
             foreach (string path in HidPaths())
             {
-                if (path.IndexOf("vid_1532&pid_" + Machine.Pid, StringComparison.OrdinalIgnoreCase) < 0) continue;
+                if (path.IndexOf("vid_1532&pid_" + Machine.Now.Pid, StringComparison.OrdinalIgnoreCase) < 0) continue;
                 SafeFileHandle h = Native.CreateFile(path, 0, 3, IntPtr.Zero, 3, 0, IntPtr.Zero);
                 if (h.IsInvalid) { h.Dispose(); continue; }
                 if (FeatureLength(h) == ReportLen) return new Laptop(h);
@@ -277,14 +375,14 @@ namespace BladeControl
         {
             Native.HidAttr a = new Native.HidAttr();
             a.Size = Marshal.SizeOf(typeof(Native.HidAttr));
-            if (!Native.HidD_GetAttributes(h, ref a) || a.Vid != Vid || a.Pid != Convert.ToInt32(Machine.Pid, 16)) return 0;
+            if (!Native.HidD_GetAttributes(h, ref a) || a.Vid != Vid || a.Pid != Convert.ToInt32(Machine.Now.Pid, 16)) return 0;
             IntPtr p;
             if (!Native.HidD_GetPreparsedData(h, out p)) return 0;
             try { Native.HidCaps c; Native.HidP_GetCaps(p, out c); return c.FeatureLen; }
             finally { Native.HidD_FreePreparsedData(p); }
         }
 
-        static List<string> HidPaths()
+        public static List<string> HidPaths()
         {
             List<string> r = new List<string>();
             Guid g; Native.HidD_GetHidGuid(out g);
@@ -319,7 +417,7 @@ namespace BladeControl
             for (int attempt = 0; attempt < 8; attempt++)
             {
                 byte[] q = new byte[ReportLen];
-                byte id = nextId++;
+                byte id = Machine.Tested ? nextId++ : (byte)(1 + nextId++ % 31); // Synapse stays below 32
                 q[2] = id;
                 q[6] = (byte)args.Length;
                 q[7] = (byte)(command >> 8);
@@ -350,19 +448,23 @@ namespace BladeControl
         void Set(int command, params byte[] args)
         {
             byte[] r = Send(command, args);
+            if (!Machine.Tested) return; // some models answer without repeating the values; Holds() reads them back
             for (int i = 0; i < args.Length; i++)
                 if (r[i] != args[i]) throw new IOException(string.Format(L.T("command {0:X4} was not confirmed", "команда {0:X4} не подтверждена"), command));
         }
 
-        // perf: 0 balanced, 5 silent, 4 custom. fan: 0 auto, 1 manual.
-        public byte[] GetPerf(byte zone) { byte[] r = Send(0x0D82, 0, zone, 0, 0); return new byte[] { r[2], r[3] }; }
-        public byte GetBoost(byte cluster) { return Send(0x0D87, 0, cluster, 0)[2]; }
+        // First argument of most 0D commands. Both work on the author's laptop, Synapse sends 1 to the others.
+        static byte Bank { get { return Machine.Tested ? (byte)0 : (byte)1; } }
+
+        // perf: 0 balanced, 5 silent, 4 custom, 1 gaming. fan: 0 auto, 1 manual.
+        public byte[] GetPerf(byte zone) { byte[] r = Send(0x0D82, Bank, zone, 0, 0); return new byte[] { r[2], r[3] }; }
+        public byte GetBoost(byte cluster) { return Send(0x0D87, Bank, cluster, 0)[2]; }
         public byte[] Read(int command, byte[] args) // diagnostics; only commands of the "get" kind
         {
             if ((command & 0x80) == 0) throw new ArgumentException(L.T("read commands only", "только команды чтения"));
             return Send(command, args);
         }
-        public int GetFanTarget(byte zone) { return Send(0x0D81, 0, zone, 0)[2] * 100; }
+        public int GetFanTarget(byte zone) { return Send(0x0D81, Bank, zone, 0)[2] * 100; }
 
         // Fans always stay automatic: this program never sets a fixed fan speed.
         public void SetPerf(byte perf) { Set(0x0D02, 1, 1, perf, 0); Set(0x0D02, 1, 2, perf, 0); }
@@ -370,33 +472,60 @@ namespace BladeControl
         {
             if (cpu > 3 || gpu > 2) throw new ArgumentOutOfRangeException("boost");
             if (GetPerf(1)[0] != 4 || GetPerf(2)[0] != 4) throw new InvalidOperationException(L.T("custom mode is required", "нужен режим custom"));
-            Set(0x0D07, 0, 1, cpu); Set(0x0D07, 0, 2, gpu);
+            Set(0x0D07, Bank, 1, cpu); Set(0x0D07, Bank, 2, gpu);
         }
 
-        public void SetFanMax(bool on) { Set(0x070F, on ? (byte)2 : (byte)0); } // full speed or automatic, never a fixed low speed
+        // Full speed or automatic, never a fixed low speed. The same byte holds other switches (local dimming, full charge): leave them alone.
+        public void SetFanMax(bool on)
+        {
+            if (!Machine.Now.FullFans) return;
+            byte was = Send(0x078F, 0)[0], want = (byte)(on ? was | 2 : was & ~2);
+            if (want != was) Set(0x070F, want);
+        }
         // Fixed speed, high only: if the program dies, the fans stay fast, not slow.
         public void SetFanFixed(byte perf, int rpm)
         {
-            if (rpm < 3400 || rpm > 5000) throw new ArgumentOutOfRangeException("rpm");
-            for (byte z = 1; z <= 2; z++) { Set(0x0D02, 1, z, perf, 1); Set(0x0D01, 0, z, (byte)(rpm / 100)); }
+            if (rpm < 3400 || rpm > (Machine.Tested ? 5000 : 6000)) throw new ArgumentOutOfRangeException("rpm");
+            for (byte z = 1; z <= 2; z++) { Set(0x0D02, 1, z, perf, 1); Set(0x0D01, Bank, z, (byte)(rpm / 100)); }
         }
-        public bool GetFanMax() { return Send(0x078F, 0)[0] == 2; }
-        public int[] GetTemps() { byte[] r = Send(0x0D85, 0, 0, 0); return new int[] { r[1], r[2] }; } // CPU, GPU, degrees C
-        public int GetFanRpm(byte zone) { return Send(0x0D88, 0, zone, 0, 0)[2] * 100; }
+        // The highest fixed speed: the laptop reports its own limits for the current mode.
+        public int FullRpm()
+        {
+            int rpm = Machine.Now.MaxRpm;
+            try { byte[] r = Send(0x0D83, new byte[12]); if (r[6] >= 10 && r[6] <= r[10] && r[10] >= 34 && r[10] <= 60) rpm = r[10] * 100; }
+            catch (IOException) { } catch (NotSupportedException) { }
+            try { int now = Math.Max(GetFanRpm(1), GetFanRpm(2)); if (now > rpm + 200 && now <= 6000) rpm = now; } // never slower than the laptop itself
+            catch (IOException) { } catch (NotSupportedException) { }
+            return rpm;
+        }
+        public bool GetFanMax() { return Machine.Now.FullFans && (Send(0x078F, 0)[0] & 2) != 0; }
+        public int[] GetTemps() { if (Machine.NoTemps) return new int[] { -1, -1 }; byte[] r = Send(0x0D85, 0, 0, 0); return new int[] { r[1], r[2] }; } // CPU, GPU, degrees C
+        public int GetFanRpm(byte zone) { return Machine.NoTach ? -1 : (Machine.Tested ? Send(0x0D88, 0, zone, 0, 0) : Send(0x0D88, 1, zone, 0))[2] * 100; }
 
-        // Reads only. An untested laptop must answer every question this program relies on, otherwise nothing is written to it.
+        // Reads only. An untested laptop must answer about its mode, otherwise nothing is written to it. Sensors may be missing.
         public bool Plausible()
         {
-            int[] t = GetTemps();
-            if (t[0] < 15 || t[0] > 110) return false;
-            for (byte z = 1; z <= 2; z++) if (GetFanRpm(z) > 7000 || GetPerf(z)[0] > 7 || GetPerf(z)[1] > 1) return false;
-            return GetBoost(1) <= 4 && GetBoost(2) <= 2 && Send(0x078F, 0)[0] <= 2;
+            for (byte z = 1; z <= 2; z++) { byte[] p = GetPerf(z); if (p[0] > 7 || p[1] > 1) return false; }
+            if (Machine.Now.Custom && GetPerf(1)[0] == 4 && (GetBoost(1) > 4 || GetBoost(2) > 3)) return false;
+            if (Machine.Now.FullFans && Send(0x078F, 0)[0] > 15) return false;
+            try { int t = GetTemps()[0]; Machine.NoTemps = t < 10 || t > 110; } catch (Exception) { Machine.NoTemps = true; }
+            try { Machine.NoTach = GetFanRpm(1) > 7000 || GetFanRpm(2) > 7000; } catch (Exception) { Machine.NoTach = true; }
+            return true;
         }
 
+        // On battery the other models have modes of their own: give the fans back and leave the mode alone.
+        public void ReleaseFans()
+        {
+            if (GetFanMax()) SetFanMax(false);
+            for (byte z = 1; z <= 2; z++) { byte[] p = GetPerf(z); if (p[1] == 1) Set(0x0D02, 1, z, p[0], 0); }
+        }
+
+        static int full; // the fixed speed an untested laptop really got
         public bool Holds(Profile w)
         {
             if (GetFanMax() != w.Fan) return false;
-            for (byte z = 1; z <= 2; z++) { byte[] r = GetPerf(z); if (r[0] != w.Perf || r[1] != (w.Rpm > 0 ? 1 : 0)) return false; if (w.Rpm > 0 && GetFanTarget(z) != w.Rpm) return false; }
+            int rpm = Machine.Tested || w.Rpm == 0 ? w.Rpm : full;
+            for (byte z = 1; z <= 2; z++) { byte[] r = GetPerf(z); if (r[0] != w.Perf || r[1] != (rpm > 0 ? 1 : 0)) return false; if (rpm > 0 && GetFanTarget(z) != rpm) return false; }
             return w.Perf != 4 || (GetBoost(1) == w.Cpu && GetBoost(2) == w.Gpu);
         }
 
@@ -411,7 +540,7 @@ namespace BladeControl
                     if (!w.Fan) SetFanMax(false); // before leaving custom mode, the only one that obeys it
                     SetPerf(w.Perf);
                     if (w.Perf == 4) SetBoost(w.Cpu, w.Gpu);
-                    if (w.Rpm > 0) SetFanFixed(w.Perf, w.Rpm);
+                    if (w.Rpm > 0) SetFanFixed(w.Perf, full = Machine.Tested ? w.Rpm : FullRpm());
                     SetFanMax(w.Fan);
                     Thread.Sleep(150);
                     if (Holds(w)) return;
@@ -419,6 +548,11 @@ namespace BladeControl
                 }
                 catch (Exception e) { last = e.Message; }
                 Thread.Sleep(100);
+            }
+            if (!Machine.Tested && (w.Rpm > 0 || w.Fan)) // this laptop does not let the fans go: keep its own fan control and the mode
+            {
+                Machine.NoFanControl = true; w.Rpm = 0; w.Fan = false;
+                Apply(w); return;
             }
             throw new IOException(last);
         }
@@ -452,12 +586,46 @@ namespace BladeControl
         public Profile Trimmed() // emergency: full fans are not enough
         {
             Profile p = this;
-            p.CapP = Math.Min(CapP, 4000); p.CapE = 3400;
+            if (Machine.Tested) { p.CapP = Math.Min(CapP, 4000); p.CapE = 3400; return p; }
+            p.CapP = Math.Min(CapP, Part(0.64)); p.CapE = Part(0.60);
+            if (p.Perf == 4) p.Cpu = 0; else if (p.Perf == 1) p.Perf = 0;
+            return p;
+        }
+
+        // The same share of the highest clock as on the author's laptop.
+        static int Part(double share) { return (int)(Machine.CpuMhz * share / 100) * 100; }
+
+        // Untested models: the same idea with the modes the laptop has. Here the laptop's own fan control stays on longer,
+        // the program steps in only with full speed.
+        static Profile For(Model x, Mode m, bool boosted, byte gpu, int cooling)
+        {
+            Profile p = new Profile();
+            p.Saver = m == Mode.Quiet; p.Best = boosted && !p.Saver;
+            p.CapP = Part(m == Mode.Quiet ? 0.58 : m == Mode.Auto ? 0.73 : m == Mode.Work ? 0.80 : 0.84);
+            p.CapE = m == Mode.Work ? Part(0.67) : 0;
+            if (p.Saver) p.Perf = x.Silent ? (byte)5 : (byte)0;
+            else if (boosted && x.Custom) { p.Perf = 4; p.Cpu = (byte)((m == Mode.Auto ? 1 : 2) + (x.Boost ? 1 : 0)); p.Gpu = gpu; }
+            else if (boosted && x.Gaming && m == Mode.Game) p.Perf = 1;
+            if (cooling == 2 && !Machine.NoFanControl)
+            {
+                if (!x.FullFans)
+                {
+                    p.Rpm = x.MaxRpm; // Laptop.FullRpm() asks for the exact number
+                    if (p.Perf == 5 || (p.Perf == 4 && !x.FixedInCustom)) { p.Perf = 0; p.Cpu = p.Gpu = 0; } // silent allows less, custom ignores it
+                }
+                else
+                {
+                    p.Fan = true; // obeyed only in custom mode
+                    if (p.Perf != 4) { p.Cpu = p.Saver ? (byte)0 : (byte)1; p.Gpu = p.Saver ? (byte)0 : gpu; p.Perf = 4; }
+                }
+            }
+            if (x.NotBothHigh && p.Cpu == 2 && p.Gpu == 2) p.Cpu = 1; // Synapse does not offer this pair there
             return p;
         }
 
         public static Profile Of(Mode m, bool boosted, byte gpu, int cooling)
         {
+            if (Machine.Untested) return For(Machine.Now, m, boosted, gpu, cooling);
             Profile p = Of(m, boosted, gpu);
             // One busy core at 4.8 GHz takes 51-54 W and jumps past 90 C; at 4.0 GHz it is 32 W (tools/limits.sh).
             p.CapP = m == Mode.Quiet ? 3200 : m == Mode.Auto ? 4000 : m == Mode.Work ? 4400 : 4600; // one core without a cap: 5.3 GHz, up to 79 W and 96 C
@@ -496,7 +664,8 @@ namespace BladeControl
             return g == Saver ? "saver" : g == Best ? "best" : g == Normal ? "normal" : g.ToString();
         }
 
-        static Guid Sub = new Guid("54533251-82be-4824-96c1-47b60b740d00"), CapE = new Guid("75b0ae3f-bce0-45a7-8c89-c9611c25e100"), CapP = new Guid("75b0ae3f-bce0-45a7-8c89-c9611c25e101");
+        static Guid Sub = new Guid("54533251-82be-4824-96c1-47b60b740d00");
+        static readonly Guid[] Caps = { new Guid("75b0ae3f-bce0-45a7-8c89-c9611c25e100"), new Guid("75b0ae3f-bce0-45a7-8c89-c9611c25e101"), new Guid("75b0ae3f-bce0-45a7-8c89-c9611c25e102") };
 
         static Guid Scheme()
         {
@@ -505,19 +674,26 @@ namespace BladeControl
             try { return (Guid)Marshal.PtrToStructure(p, typeof(Guid)); } finally { Native.LocalFree(p); }
         }
 
+        // The cap for one kind of cores, 0 = none.
+        public static uint CapFor(int kind, int big, Profile w) { return (uint)(kind == big ? w.CapP : w.CapE); }
+
         public static bool CapsHold(Profile w)
         {
-            Guid s = Scheme(); uint a, b;
-            return Native.PowerReadACValueIndex(IntPtr.Zero, ref s, ref Sub, ref CapP, out a) == 0 && Native.PowerReadACValueIndex(IntPtr.Zero, ref s, ref Sub, ref CapE, out b) == 0
-                && a == w.CapP && b == w.CapE;
+            Guid s = Scheme(); int big = Machine.BigCores;
+            for (int i = 0; i <= big; i++)
+            {
+                Guid cap = Caps[i]; uint v;
+                if (Native.PowerReadACValueIndex(IntPtr.Zero, ref s, ref Sub, ref cap, out v) != 0 || v != CapFor(i, big, w)) return false;
+            }
+            return true;
         }
 
         // Frequency caps live in the Windows power plan (mains only) and survive this program: Quit() removes them.
         public static void SetCaps(Profile w)
         {
             if (CapsHold(w)) return;
-            Guid s = Scheme();
-            uint rc = Native.PowerWriteACValueIndex(IntPtr.Zero, ref s, ref Sub, ref CapP, (uint)w.CapP) | Native.PowerWriteACValueIndex(IntPtr.Zero, ref s, ref Sub, ref CapE, (uint)w.CapE);
+            Guid s = Scheme(); uint rc = 0; int big = Machine.BigCores;
+            for (int i = 0; i <= big; i++) { Guid cap = Caps[i]; rc |= Native.PowerWriteACValueIndex(IntPtr.Zero, ref s, ref Sub, ref cap, CapFor(i, big, w)); }
             rc |= Native.PowerSetActiveScheme(IntPtr.Zero, ref s);
             if (rc != 0) throw new IOException(L.T("Windows refused the clock cap, code ", "windows не приняла потолок частоты, код ") + rc);
         }
@@ -526,7 +702,7 @@ namespace BladeControl
         {
             SetCaps(w);
             uint rc = Native.PowerSetActiveOverlayScheme(w.Saver ? Saver : w.Best ? Best : Normal);
-            l.Apply(w);
+            if (Machine.Tested || OnMains) l.Apply(w); else l.ReleaseFans();
             if (rc != 0) throw new IOException(L.T("Windows refused the power mode, code ", "windows не приняла режим питания, код ") + rc);
         }
     }
@@ -585,10 +761,11 @@ namespace BladeControl
         const int TooHot = 95, TooHotSeconds = 5, TrimEnd = 82, TrimEndSeconds = 30;
         int warm, cooler, calm, tooHot, trimCalm;
         public int Level; // 0 the laptop decides, 1 fast, 2 full speed
+        public bool Blind; // this laptop has no CPU temperature: watch the graphics card, the laptop watches the CPU itself
         public bool Trim; // full speed is not enough: cut the power for a while
         public bool Step(int cpu, int gpu, int seconds) // true when Level changed
         {
-            if (cpu <= 0) return false; // no reading
+            if (cpu <= 0 && (!Blind || gpu <= 0)) return false; // no reading
             int before = Level;
             bool trimBefore = Trim;
             tooHot = cpu >= TooHot ? tooHot + seconds : 0;
@@ -724,8 +901,8 @@ namespace BladeControl
             return Cli(a);
 #else
             bool first;
-            using (EventWaitHandle show = new EventWaitHandle(false, EventResetMode.AutoReset, "BladeControl.Show"))
-            using (Mutex m = new Mutex(true, "BladeControl.Tray", out first))
+            using (EventWaitHandle show = new EventWaitHandle(false, EventResetMode.AutoReset, "BladeBoss.Show"))
+            using (Mutex m = new Mutex(true, "BladeBoss.Tray", out first))
             {
                 if (!first) { show.Set(); return 0; } // already running: ask it to open its window
                 // The fans must react at once even when every core is busy.
@@ -854,6 +1031,45 @@ namespace BladeControl
             Console.WriteLine("   W every 5 s:" + trace);
         }
 
+        // Every model with every button: nothing may leave the program that the laptop does not have.
+        static void TestModels()
+        {
+            Model own = Machine.Now; int ownMhz = Machine.CpuMhz, count = 0; string wrong = "";
+            foreach (Model x in Machine.Known)
+            {
+                if (x == Machine.Known[0]) continue;
+                Machine.Now = x; Machine.CpuMhz = 5000;
+                foreach (Mode m in Enum.GetValues(typeof(Mode)))
+                    for (byte gpu = 0; gpu < 3; gpu++) for (int cooling = 0; cooling < 3; cooling++) for (int bits = 0; bits < 8; bits++)
+                    {
+                        bool boosted = (bits & 1) != 0; Machine.NoFanControl = (bits & 2) != 0;
+                        Profile p = Profile.Of(m, boosted, gpu, cooling); if ((bits & 4) != 0) p = p.Trimmed();
+                        bool ok = p.Perf == 0 || (p.Perf == 5 && x.Silent) || (p.Perf == 4 && x.Custom) || (p.Perf == 1 && x.Gaming);
+                        ok &= p.Cpu <= (x.Boost ? 3 : 2) && p.Gpu <= 2 && !(x.NotBothHigh && p.Cpu == 2 && p.Gpu == 2);
+                        ok &= !p.Fan || (x.FullFans && p.Perf == 4);
+                        ok &= p.Rpm == 0 || (!x.FullFans && p.Rpm >= 3800 && p.Rpm <= 5500 && (p.Perf < 2 || (p.Perf == 4 && x.FixedInCustom)));
+                        ok &= (cooling == 2 && !Machine.NoFanControl) == (p.Fan || p.Rpm > 0);
+                        ok &= p.CapP >= 2800 && p.CapP <= 4200 && (p.CapE == 0 || p.CapE <= 3400);
+                        count++; if (!ok && wrong == "") wrong = x.Sku + " " + m + " gpu " + gpu + " cooling " + cooling + " bits " + bits;
+                    }
+            }
+            Machine.NoFanControl = false;
+            Check(count + " settings of " + (Machine.Known.Length - 1) + " other models stay within what they have " + wrong, wrong == "" && count > 10000);
+            Machine.CpuMhz = 0;
+            Check("an unknown CPU gets no clock cap", Profile.Of(Mode.Quiet, false, 0, 0).CapP == 0 && Profile.Of(Mode.Work, true, 0, 0).Trimmed().CapE == 0);
+            Machine.Now = own; Machine.CpuMhz = ownMhz;
+            List<string> none = new List<string>(), white = new List<string>(); white.Add(@"\\?\hid#vid_1532&pid_0240&mi_02#7");
+            Check("models are found by number", Machine.Find("RZ09-0483TEH3", "Razer", none) == Machine.Known[0] && Machine.Find("RZ09-04213EC3", "Razer", none).Pid == "028A");
+            Check("the longer number wins", Machine.Find("RZ09-03102E52", "Razer", none).Pid == "0252" && Machine.Find("RZ09-03101E72", "Razer", none).Pid == "024A" && Machine.Find("RZ09-03135E43", "Razer", none).Pid == "024D" && Machine.Find("RZ09-03137E92", "Razer", none).Pid == "024B");
+            Check("the USB id tells twins apart and helps without a number", Machine.Find("RZ09-02386W92", "Razer", white).Pid == "0240" && Machine.Find("RZ09-02386W92", "Razer", none).Pid == "0233" && Machine.Find("Default string", "Razer", white).Pid == "0240");
+            Check("other laptops stay unsupported", Machine.Find("RZ09-0166", "Razer", white) == null && Machine.Find("", "ASUS", white) == null && Machine.Find("", "Razer", none) == null);
+            Check("CPU clocks are found by the whole name", Machine.MaxMhz("i9-13950HX") == 5500 && Machine.MaxMhz("i9-12900H") == 5000 && Machine.MaxMhz("Ultra 9 275HX") == 5400 && Machine.MaxMhz("Ryzen AI 9 HX 370") == 5100 && Machine.MaxMhz("Ryzen AI 9 365") == 5000 && Machine.MaxMhz("Ryzen 9 8945HS") == 5200 && Machine.MaxMhz("i5-1365U") == 0);
+            Profile c = Profile.Of(Mode.Work, true, 0, 0);
+            Check("each kind of cores gets its own clock cap", Power.CapFor(0, 0, c) == c.CapP && Power.CapFor(0, 1, c) == c.CapE && Power.CapFor(1, 1, c) == c.CapP && Power.CapFor(1, 2, c) == c.CapE && Power.CapFor(2, 2, c) == c.CapP);
+            FanGuard g = new FanGuard(); g.Blind = true;
+            Check("without a CPU temperature the graphics card still counts", g.Step(-1, 84, 1) && g.Level == 2 && !g.Step(-1, 0, 1));
+        }
+
         static int bad;
         static void Check(string n, bool ok) { Console.WriteLine((ok ? "ok   " : "FAIL ") + n); if (!ok) bad++; }
         static int SelfTest()
@@ -928,6 +1144,7 @@ namespace BladeControl
             Check("1.10.0 is newer than 1.9.0", Updates.Newer("1.10.0", "1.9.0"));
             Check("the same, an older and a broken version are not updates", !Updates.Newer("1.0.0", "1.0.0") && !Updates.Newer("0.9.9", "1.0.0") && !Updates.Newer("", "1.0.0"));
             Check("the release answer is read", Updates.Parse("{\"url\":\"x\",\"tag_name\": \"v1.2.3\",\"body\":\"\\\"tag_name\\\":\\\"v9.9.9\\\"\"}") == "1.2.3" && Updates.Parse("<html>") == "");
+            TestModels();
             BuildWatch w = new BuildWatch();
             for (int i = 0; i < 50; i++) w.Step(8, false, 2);
             Check("load without build tools is not a build", !w.Active);
