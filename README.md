@@ -9,6 +9,37 @@ It has the main power and fan controls in one window, it's free, and the whole p
 
 <img src="assets/window.png" width="420" alt="Blade Boss window: CPU and GPU load, temperature, watts and clocks, a graph, four modes, GPU level and fans">
 
+## Why not just Razer Synapse
+
+A Razer Blade is a very thin laptop. All the power of an i9 and an RTX 4090 comes down to what the cooling system, the vapor
+chamber, can carry away.
+
+Synapse has settings that give the laptop everything it can take. They look good in benchmarks, but in our experience you can't
+really play like that. After about 15 minutes the case is warm through, the CPU sits at 100 °C and slows itself down, and the
+game starts to stutter. Living at 100 °C is not healthy for the laptop either, we have already lost one to heat.
+
+For playing, a steady temperature below that limit matters more than peak numbers. So Game in Blade Boss uses the same top power
+setting of the laptop, but caps the clocks, runs the fans at full speed from the start and steps in only at 98 °C. The CPU stays
+around 95 °C and doesn't reach 100 °C, the limit Intel sets for this processor.
+
+What we measured on our Blade 16 (i9-13950HX, RTX 4090): the top setting in Synapse (Custom, CPU Boost, GPU High, automatic fans)
+against Game in Blade Boss.
+
+| Load | Top setting in Synapse | Game in Blade Boss |
+|---|---|---|
+| All cores busy, 60-90 s | 97-100 °C, 108 W | 95-96 °C, 109-118 W, 7-20% more work done |
+| 8 busy threads, 45 s | 100 °C almost all the time, 114 W | 87 °C, 81 W, 13% more work done |
+| Graphics card at 100% and 8 busy threads | CPU 93 °C, GPU 81 °C | CPU 84-89 °C, GPU 77 °C, 12% less CPU work, about the same GPU power |
+| One busy thread, 10 s | 5.4 GHz, 91 °C | 4.3 GHz, 74 °C, 19% slower |
+| Fans under load | about 4100 rpm | about 4900 rpm, full speed |
+
+Under a long heavy load Game does the same work or more, at a lower temperature. Short single-core bursts are slower, and so is
+the CPU side while the graphics card is fully loaded. In our experience, over many hours in many games, the frame rate stays within
+about 7% of the top setting, and that difference lasts only the first 15 minutes, until the laptop warms up.
+
+For this test Synapse was closed and we set the laptop's own modes directly, the same ones Synapse selects. More numbers are in
+[docs/how-it-works.md](docs/how-it-works.md#the-laptops-own-modes-and-synapse).
+
 ## Why we made it
 
 We are game developers at Sokol Games. We use Razer Blade laptops a lot and we love them, but they really do run hot.
@@ -43,7 +74,7 @@ You pick a mode and forget about it:
 | Quiet | reading, video, night | about 30 W | 3.2 GHz | about 75 °C |
 | Auto | everyday use, turn it on and forget | about 60 W | 3.8 GHz | about 80 °C |
 | Work | long heavy tasks: rendering, video export, compiling | about 90 W | 4.0 GHz | about 88 °C |
-| Game | games: graphics on High, fans at full speed | about 110 W | 4.4 GHz | about 94 °C |
+| Game | games: graphics on High, fans at full speed | about 110 W | 4.4 GHz | about 95 °C |
 
 We measured this on an i9-13950HX with an RTX 4090, with all cores busy for a minute. Yours will differ. On another
 processor the clock caps are the same share of its highest clock. The "max" next to the CPU watts in the window is the same number as here.
@@ -52,6 +83,7 @@ In the first seconds of a heavy load the laptop can go above it for a moment, up
 - Auto stays quiet and raises the power by itself when the CPU or GPU is busy for more than 10 seconds.
 - The fans react to heat in every mode. At 84 °C they speed up, at 90 °C (83 °C for the GPU) they go to full speed at once,
   and they calm down when the laptop has cooled. If the CPU still stays at 95 °C, the app cuts the power for a while.
+  Game keeps its clock longer and gives way only at 98 °C.
 - Game switches the graphics to High and the fans to full speed by itself. The other modes start with Low and automatic fans.
 - You can change the fans and the GPU power level by hand in any mode, and each mode remembers your choice.
 - The window shows load, temperature, watts and clocks of the CPU and the GPU, and the fan speed. The graph keeps the load of the
@@ -62,7 +94,7 @@ In the first seconds of a heavy load the laptop can go above it for a moment, up
 - English and Russian. It follows the Windows language, or you can choose in the tray menu.
 
 Why the clock caps: without them one busy core on our test CPU jumps to 5.3 GHz, takes up to 79 W and hits 96 °C with almost no
-work done. The price is single-core speed. Compared with 5.3 GHz it can be up to 17% lower in Game and 28% lower in Auto.
+work done. The price is single-core speed. Compared with 5.3 GHz it is about 19% lower in Game and 28% lower in Auto.
 
 ## Supported laptops
 

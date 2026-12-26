@@ -534,6 +534,7 @@ namespace BladeBoss
             view.Temp = cpuTemp;
             hotCpu = Math.Max(hotCpu, cpuTemp); hotGpu = Math.Max(hotGpu, gpuTemp);
             guard.Blind = Machine.NoTemps;
+            guard.TooHot = Profile.CutAt(mode);
             if (guard.Step(cpuTemp, gpuTemp, 1))
             {
                 Log("cooling " + guard.Level + (guard.Trim ? " and power cut " + guard.Cut : "") + ": CPU " + cpuTemp + ", GPU " + gpuTemp);

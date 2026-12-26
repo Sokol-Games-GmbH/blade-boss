@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.1
+
+- Game keeps its clock: the overheat cut waits for 98 °C instead of 95 °C
+- README: how Blade Boss differs from Razer Synapse, with measurements
+
 ## 1.1.0
 
 - Cooler Auto, Work and Game: new clock caps, also for the small cores. Under a load like compiling Auto takes about 65 W instead of up to 92 W for 4% of speed
