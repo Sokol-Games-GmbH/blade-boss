@@ -9,7 +9,7 @@ It covers the parts of ThrottleStop and Razer Synapse that I actually used, and 
 
 It's one exe file. Download it, double-click it, and a green fan appears next to the clock. [How to start it](#how-to-start)
 
-<img src="assets/window.png" width="440" alt="Blade Control window: load, watts, clocks and temperatures, four modes, graphics level and fans">
+<img src="assets/window.png" width="420" alt="Blade Control window: CPU and GPU load, temperature, watts and clocks, a graph, four modes, GPU level and fans">
 
 ## Why I made it
 
@@ -60,9 +60,9 @@ differ a bit.
 - The fans react to heat in every mode. At 84 °C they speed up, at 90 °C (83 °C for the GPU) they go to full speed at once,
   and they calm down when the laptop has cooled. If the CPU still stays at 95 °C, the app cuts the power for a while.
 - You can switch the fans to full speed by hand in any mode, and choose one of three GPU power levels.
-- The window shows load, watts, clocks, temperatures and fan speed. The graph keeps the last 10 minutes with the highest values,
+- The window shows load, watts, clocks, temperatures and fan speed. The graph keeps the last 10 minutes and shows the peak temperatures,
   so you can run a benchmark and look at the result afterwards.
-- Work goes back to Auto after about 10 calm minutes. It also gives compilers normal priority and times the build.
+- Work goes back to Auto after about 10 calm minutes. It also gives compilers normal priority.
 - English and Russian. It follows the Windows language, or you can choose in the tray menu.
 
 Why the clock caps: without them one busy core on this CPU jumps to 5.3 GHz, takes up to 79 W and hits 96 °C with almost no

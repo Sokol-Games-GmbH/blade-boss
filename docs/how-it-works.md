@@ -79,8 +79,9 @@ If the global "Power management mode" of the driver is "Prefer maximum performan
 
 ## Window and updates
 
-- The window is drawn by hand in units of 440 x 774 and scaled to the screen it is on (`Panel.Rescale`), so it stays sharp when it moves
+- The window is drawn by hand in units of 420 x 632 and scaled to the screen it is on (`Panel.Rescale`), so it stays sharp when it moves
   between screens. On a low screen it shrinks to fit. No text is smaller than 14 units.
+- The second line of the header names the laptop. It turns into a message only when something needs attention: heat, battery, an error.
 - `Updates` reads `releases/latest` of this repository 20 s after the start and once a day. Drafts and pre-releases are not
   offered. A tag must look like `v1.2.3`.
 - Settings and the log are in `%LOCALAPPDATA%\BladeControl`. If `mode.txt` lies next to the exe, that folder is used instead.
