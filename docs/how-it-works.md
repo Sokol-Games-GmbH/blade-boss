@@ -1,6 +1,6 @@
 # How it works
 
-Everything here was measured on one laptop: Razer Blade 16 2023, `RZ09-0483`, USB `1532:029F`, i9-13950HX, RTX 4090.
+Everything here was measured on one laptop, except the section about other models: Razer Blade 16 2023, `RZ09-0483`, USB `1532:029F`, i9-13950HX, RTX 4090.
 
 ## Modes
 
@@ -24,7 +24,7 @@ the window shows measured numbers (`Profile.GpuWatts`).
 
 ## Clock caps
 
-They are the Windows power plan settings `PROCFREQMAX1` (P-cores) and `PROCFREQMAX` (E-cores), mains only, no admin rights.
+On the measured laptop they are the Windows power plan settings `PROCFREQMAX1` (P-cores) and `PROCFREQMAX` (E-cores), mains only, no admin rights.
 Exit removes them. Full load, `tools/caps.sh`:
 
 | Caps P / E, MHz | CPU power | Work per second |
@@ -50,14 +50,76 @@ The process runs at high priority. Without that it reacted 5-14 s late under ful
 
 ## Laptop models
 
-`Machine.Known` lists model numbers with the USB id of the controller. Only the first one is measured. On the others the program
-asks once (`untested.txt`), then `Laptop.Plausible` reads temperatures, fan speed, mode and power steps on every start. A wrong
-answer turns everything off: no writes to the controller, the power plan or processes.
+`Machine.Known` lists them. The model comes from the number in the BIOS, and the USB id of the controller tells twins apart. Only
+the first row is measured, the rest is public research and nobody has checked it with this program.
 
-Sources: razer-ctl (`RZ09-0483`), its fork by blauzim (`RZ09-0510`, `RZ09-0421`), razer-ctl issue 19 (`RZ09-0423`). The same fork
-also lists the AMD models Blade 14 2023 and Blade 16 2025. They are left out: the clock caps were never tried on AMD.
+| Laptop | Number | USB id | Modes besides balanced | CPU levels | Full fans |
+|---|---|---|---|---|---|
+| Blade 16 2023 | `RZ09-0483` | `029F` | silent, custom | 0-3 | full speed command |
+| Blade 16 2026 | `RZ09-0581` | `02E0` | silent, custom | 0-2, not both 2 | fixed 5000 rpm, also in custom |
+| Blade 18 2026 | `RZ09-0582` | `02E1` | silent, custom | 0-3 | fixed 5200 rpm, also in custom |
+| Blade 16 2025 | `RZ09-0528` | `02C6` | silent, custom | 0-2, not both 2 | fixed 5000 rpm, also in custom |
+| Blade 18 2025 | `RZ09-0529` | `02C7` | silent, custom | 0-3 | fixed 5200 rpm, also in custom |
+| Blade 14 2025 | `RZ09-0530` | `02C5` | silent, custom | 0-2, not both 2 | fixed 5500 rpm |
+| Blade 14 2024 | `RZ09-0508` | `02B6` | silent, custom | 0-3 | full speed command |
+| Blade 16 2024 | `RZ09-0510` | `02B7` | silent, custom | 0-3 | full speed command |
+| Blade 18 2024 | `RZ09-0509` | `02B8` | silent, custom | 0-3 | full speed command |
+| Blade 14 2023 | `RZ09-0482` | `029D` | silent, custom | 0-2, not both 2 | full speed command |
+| Blade 18 2023 | `RZ09-0484` | `02A0` | silent, custom | 0-3 | full speed command |
+| Blade 15 2023 | `RZ09-0485` | `029E` | silent, custom | 0-3 | fixed 5200 rpm |
+| Blade 14 2022 | `RZ09-0427` | `028C` | silent, custom | 0-3 | fixed 5400 rpm |
+| Blade 15 2022 | `RZ09-0421` | `028A` | silent, custom | 0-3 | fixed 5200 rpm |
+| Blade 17 2022 | `RZ09-0423` | `028B` | silent, custom | 0-3 | fixed 3800 rpm |
+| Blade 14 2021 | `RZ09-0370` | `0270` | custom | 0-3 | fixed 5400 rpm |
+| Blade 17 2021 | `RZ09-0406` | `0279` | custom | 0-3 | fixed 4300 rpm |
+| Blade 15 2021 | `RZ09-0409` | `0276` | custom | 0-3 | fixed 5200 rpm |
+| Blade 15 2021 | `RZ09-0367` | `026D` | custom | 0-3 | fixed 5300 rpm |
+| Blade Pro 17 2021 | `RZ09-0368` | `026E` | custom | 0-3 | fixed 4300 rpm |
+| Blade 15 2021 | `RZ09-0369` | `026F` | gaming | none | fixed 5400 rpm |
+| Blade 15 2021 | `RZ09-0410` | `027A` | gaming | none | fixed 5400 rpm |
+| Blade 15 2020 | `RZ09-0330` | `0253` | custom | 0-2 | fixed 5300 rpm |
+| Blade 15 2020 | `RZ09-0328` | `0255` | silent, custom | 0-2, not both 2 | fixed 5500 rpm |
+| Blade 15 2020 | `RZ09-0351` | `0268` | gaming | none | fixed 5200 rpm |
+| Blade Pro 17 2020 | `RZ09-0329` | `0256` | custom | 0-2 | fixed 4300 rpm |
+| Blade Stealth 2020 | `RZ09-03102` | `0252` | gaming | none | fixed 5500 rpm |
+| Blade Stealth 2020 | `RZ09-0327` | `0259` | gaming | none | fixed 5500 rpm |
+| Blade 15 2019 | `RZ09-0301` | `0245` | custom | 0-2 | fixed 5300 rpm |
+| Blade 15 2019 | `RZ09-0313` | `024B` | custom | 0-2 | fixed 5300 rpm |
+| Blade 15 Studio 2019 | `RZ09-03135` | `024D` | custom | 0-2 | fixed 5300 rpm |
+| Blade 15 2019 | `RZ09-0300` | `0246` | gaming | none | fixed 5500 rpm |
+| Blade 15 2019 | `RZ09-0288` | `023A` | gaming | none | fixed 5300 rpm |
+| Blade Pro 17 2019 | `RZ09-0287` | `0234` | custom | 0-2 | fixed 5200 rpm |
+| Blade Pro 17 2019 | `RZ09-0314` | `024C` | custom | 0-2 | fixed 5200 rpm |
+| Blade Stealth 2019 | `RZ09-0310` | `024A` | gaming | none | fixed 5500 rpm |
+| Blade Stealth 2019 | `RZ09-0281` | `0239` | gaming | none | fixed 5300 rpm |
+| Blade 15 2018 | `RZ09-0238` | `0233` | gaming | none | fixed 5000 rpm |
+| Blade 15 2018 | `RZ09-0238` | `0240` | gaming | none | fixed 5000 rpm |
+| Blade 15 2018 | `RZ09-0270` | `023B` | gaming | none | fixed 5300 rpm |
 
-To test this path on a tested laptop, build a scratch copy with another first row in `Machine.Known`.
+What they have in common: the same USB report, command `0x0D02` for the mode and automatic or fixed fans, `0x0D01` for the fixed
+speed, `0x0D07` for the CPU and GPU levels of custom mode. What differs is in the table, `Profile.For` turns it into settings:
+
+- Calm: balanced, or silent in Quiet. Under load: custom with the CPU level one step lower in Auto than in Work and Game. Models
+  without custom use gaming mode, only in Game.
+- Clock caps are a share of the highest clock of the processor (`Machine.Turbo`): Quiet 58%, Auto 73%, Work 80%, Game 84%, small
+  cores in Work 67%. These are the shares of the measured laptop. An unknown processor gets no cap.
+- Windows has one cap for each kind of cores. The big ones are the last kind: `PROCFREQMAX` where all cores are the same, `PROCFREQMAX1`
+  with small cores, `PROCFREQMAX2` where there are three kinds.
+- `FanGuard` uses only its last step there, full speed. Most models take a fixed speed only in balanced, so custom mode gives way
+  until the laptop is cooler. The laptop reports its highest speed (`0x0D83`), and the program never sets less than the fans already do.
+- A fan command that doesn't hold after all attempts is given up: `Machine.NoFanControl`, the laptop runs its own fans.
+- On battery these models have modes of their own. The program gives the fans back and changes nothing.
+
+On an untested model the program asks once (`untested.txt`), then `Laptop.Plausible` reads the modes on every start. A wrong answer turns
+everything off: no writes to the controller, the power plan or processes. Missing temperature or fan speed is not an error.
+
+Not included: Blades before 2018, which use older commands, and Razer Book 13.
+
+Sources: [OpenBlade](https://github.com/OpenBladeProject/openblade-core) (modes, levels and fan ranges read from Razer Synapse), razer-ctl and
+its forks, owners' reports there, [linuxhw/DMI](https://github.com/linuxhw/DMI) (which processor is in which model). Only facts were used, no code.
+
+To test this path on a tested laptop, build a scratch copy with another first row in `Machine.Known`. Three such groups (2022, 2024, 2025)
+ran on the author's laptop in every mode, calm, loaded and hot. That proves the program's logic, not the other laptops.
 
 ## Razer controller
 
