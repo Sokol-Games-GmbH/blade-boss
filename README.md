@@ -18,6 +18,10 @@ Synapse has settings that give the laptop everything it can take. They look good
 really play like that. After about 15 minutes the case is warm through, the CPU sits at 100 °C and slows itself down, and the
 game starts to stutter. Living at 100 °C is not healthy for the laptop either, we have already lost one to heat.
 
+Synapse also sets the mode once and then leaves the laptop alone. We looked through its files and found nothing that lowers the
+power when the laptop gets hot, so an overheated laptop simply throttles. Blade Boss keeps watching the temperature all the time:
+it speeds up the fans early and lowers the power itself before the processor has to.
+
 For playing, a steady temperature below that limit matters more than peak numbers. So Game in Blade Boss uses the same top power
 setting of the laptop, but caps the clocks, runs the fans at full speed from the start and steps in only at 98 °C. The CPU stays
 around 95 °C and doesn't reach 100 °C, the limit Intel sets for this processor.
