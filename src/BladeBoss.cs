@@ -994,9 +994,8 @@ namespace BladeBoss
         }
 
         // How much one frame asks for. Fixed, like a game on fixed settings: a faster laptop or mode gets more frames out of it.
-        // Chosen so that a Blade 16 2023 in Game with the graphics on High just holds 144 frames a second.
         const int JobIterations = 210000, FrameItems = 5000000;
-        public const int Goal = 144;
+        public const int Goal = 240; // more than a Blade 16 2023 gives (about 150), so the FPS shows what the laptop can do; a faster one gets closer
 
         static void Job(uint[] m, ref uint x, ref double d, int iterations)
         {
@@ -1004,7 +1003,7 @@ namespace BladeBoss
         }
 
         // The test as a game sees it. Every frame is the same work for the threads the scene uses and one pass for the graphics card,
-        // and the goal is to show `fps` frames a second: early frames wait, late ones are the drops.
+        // and the goal is to show `fps` frames a second: early frames wait.
         // Prints "gpu yes" or "gpu no", then "done", the average frames per second, the 1% low and the number of late frames.
         public static int Run(int seconds, int fps, bool details)
         {
@@ -1031,7 +1030,7 @@ namespace BladeBoss
                 t.IsBackground = true; t.Start();
             }
             uint[] own = new uint[1 << 18]; uint ox = 1; double od = 1;
-            double budget = 1.0 / fps, late = budget * 1.5;
+            double budget = 1.0 / fps;
             float[] frames = new float[seconds * fps + 1000]; int n = 0, drops = 0;
             double[] sceneWork = new double[12], sceneCard = new double[12]; int[] sceneFrames = new int[12]; double[] sceneTime = new double[12];
             Stopwatch clock = Stopwatch.StartNew(); double shown = 0;
@@ -1051,7 +1050,7 @@ namespace BladeBoss
                 if (due - ready > nap + 0.001) Thread.Sleep(Math.Max(1, (int)((due - ready - nap) * 1000)));
                 while (clock.Elapsed.TotalSeconds < due) Thread.SpinWait(20);
                 double now = clock.Elapsed.TotalSeconds;
-                frames[n++] = (float)(now - shown); if (now - shown > late) drops++;
+                frames[n++] = (float)(now - shown);
                 sceneWork[scene] += worked - began; sceneCard[scene] += ready - began; sceneFrames[scene]++; sceneTime[scene] += now - shown;
                 shown = now;
             }
@@ -1059,6 +1058,7 @@ namespace BladeBoss
             GC.KeepAlive(od);
             double total = 0; for (int i = 0; i < n; i++) total += frames[i];
             Array.Sort(frames, 0, n);
+            double late = total / n * 1.5; for (int i = n - 1; i >= 0 && frames[i] > late; i--) drops++; // late: half as long again as the average frame
             int worst = Math.Max(1, n / 100); double slow = 0; for (int i = n - worst; i < n; i++) slow += frames[i];
             if (details) Console.WriteLine("shortest sleep {0:0.0} ms", nap * 1000);
             if (details)

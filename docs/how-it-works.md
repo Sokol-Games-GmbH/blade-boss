@@ -78,15 +78,15 @@ The app limits the clocks, so the watts depend on the work. In Work a heavy buil
 TEST above the graph starts the same exe as a second process, `BladeBoss.exe --load 300`. If the graphics driver fails, only that process
 ends and the fan control keeps running. The process gets a priority above normal, so other programs do not spoil the frames.
 
-The test works in frames, like a game with a frame rate goal of 144 (`GameLoad.Run`). Nothing is drawn. A frame is:
+The test works in frames, like a game with a frame rate goal of 240 (`GameLoad.Run`). Nothing is drawn. A frame is:
 
 - one pass of an OpenCL kernel for the graphics card (`OpenCL.dll` comes with the graphics driver). The NVIDIA or AMD card is chosen, not the
   graphics inside the processor;
 - the same job for each of the game's threads. A game does not use every thread, so the test takes half of them, 16 on our laptop.
 
-A frame that is ready early waits for its time, 6.9 ms after the one before. A frame that takes more than 1.5 times that is a late frame.
-The work per frame is fixed, like a game on fixed settings, and chosen so that our Blade 16 in Game with the graphics on High just holds 144.
-A faster laptop or mode gets more frames out of it, up to the goal.
+A frame that is ready early waits for its time, 4.2 ms after the one before. The work per frame is fixed, like a game on fixed settings,
+and the goal of 240 is more than our Blade 16 gives, so there the frames follow each other without waiting and the FPS shows what the
+laptop can do. A faster laptop gets closer to 240. A late frame is one that takes half as long again as the average frame of the run.
 
 The scenario is fixed too, three equal laps of four scenes (`GameLoad.Scene`): a quarter, a half and three quarters of the game's threads
 work with a full pass for the card, then all of them with half a pass. On the graph the card stays high and dips at the end of each lap,
@@ -99,14 +99,18 @@ card cannot be loaded, the test runs on the processor alone and says so.
 
 Five minutes on our Blade 16:
 
-| Setup | FPS | 1% low | Late frames | CPU | GPU |
+| Setup | FPS | FPS ↓ (1% low) | Late frames | CPU | GPU |
 |---|---|---|---|---|---|
-| Auto, graphics Low, automatic fans, two runs | 121-132 | 73-101 | 54-1797 | 86-90 °C | 76-77 °C, 107-116 W |
-| Game, graphics High, full fans, two runs | 143 | 121-124 | 13-23 | 96-97 °C | 82-83 °C, 148 W |
-| The laptop's own top mode without Blade Boss: Custom, CPU Boost, GPU High, automatic fans, no clock caps, one run | 142 | 108 | 55 | 100 °C, a fifth of the readings at 99-100 °C | 85 °C, 143 W |
+| Auto, graphics Low, automatic fans, two runs | 137-140 | 104-109 | 9-14 | 89 °C | 76 °C, 117-119 W |
+| Game, graphics High, full fans, four runs | 137-160 | 67-121 | 40-544 | 98-99 °C | 84-85 °C, 149-162 W |
+| The laptop's own top mode without Blade Boss: Custom, CPU Boost, GPU High, automatic fans, no clock caps, two runs | 154-155 | 99-110 | 99-192 | 100 °C, 5-9 of 86 readings at 99-100 °C | 86 °C, 156-158 W |
 
-The run in the laptop's own mode started warmer, 83 °C against 69 °C, and it is one run, so the difference in late frames is a hint, not
-a proof. The difference in temperature is clear.
+The same setup differs by up to 15% from run to run in Game, more than Game differs from the laptop's own top mode. So this test shows no
+difference in frame rate or in the worst moments between the two, only that Game is 1-2 °C cooler and stays off the processor's limit.
+What happens after 20 minutes in a real game it does not show. Auto is steadier and 10 °C cooler, with fewer frames than the best Game run.
+
+With a goal of 144 FPS, which the laptop can hold, Game gave 143 FPS with 121-124 in the worst moments and 13-23 late frames; the laptop's
+own top mode gave 142, 108 and 55 in one run that started warmer.
 
 Windows gives exact short sleeps only to some processes. The test asks for them and measures the shortest sleep at the start: if it is
 long, the frames wait by spinning. Without that the test showed 64 FPS when it was started from the window.

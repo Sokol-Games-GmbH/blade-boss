@@ -56,10 +56,12 @@ against Game in Blade Boss.
 | 8 busy threads, 45 s | 100 °C almost all the time, 114 W | 87 °C, 81 W, 13% more work done |
 | Graphics card at 100% and 8 busy threads | CPU 93 °C, GPU 81 °C | CPU 84-89 °C, GPU 77 °C, 12% less CPU work, about the same GPU power |
 | One busy thread, 10 s | 5.4 GHz, 91 °C | 4.3 GHz, 74 °C, 19% slower |
+| The built-in frame test, 5 minutes, two and four runs | 154-155 FPS, worst moments 99-110 FPS, 100 °C | 137-160 FPS, worst moments 67-121 FPS, 98-99 °C |
 | Fans under load | about 4100 rpm | about 4900 rpm, full speed |
 
 Under a long heavy load Game does the same work or more, at a lower temperature. Short single-core bursts are slower, and so is
-the CPU side while the graphics card is fully loaded. In our experience, over many hours in many games, the frame rate stays within
+the CPU side while the graphics card is fully loaded. In the built-in frame test the two give about the same frame rate,
+the runs differ more from each other than the modes do, and Game is 1-2 °C cooler. In our experience, over many hours in many games, the frame rate stays within
 about 7% of the top setting, and that difference lasts only the first 15-20 minutes, until the laptop warms up.
 
 For this test Synapse was closed and we set the laptop's own modes directly, the same ones Synapse selects. Synapse also has a
@@ -117,7 +119,7 @@ In our tests Auto took 59-71 W, Work 63-105 W and Game 80-121 W. The first secon
 - The window shows load, temperature, watts and clocks of the CPU and the GPU, and the fan speed. The graph keeps the load and
   the fan speed of the last 10 minutes with the peak temperatures and watts under it, so you can run a benchmark and look at the result afterwards.
 - A test is built in. Press TEST above the graph, and for five minutes the app plays a fixed scenario of frames, like an active
-  game that wants 144 frames a second. Every frame is the same work for the processor and the graphics card, heavier and lighter
+  game that wants 240 frames a second, more than our Blade 16 gives, so the FPS shows what the laptop can do. Every frame is the same work for the processor and the graphics card, heavier and lighter
   scenes go in three laps. Then the app shows the hottest temperatures, the average FPS and the FPS in the worst moments ("FPS ↓"), with what you have set. Your two previous runs stay under it in grey. Change the mode or the graphics level,
   run it again and compare. Nothing is drawn, it is a calculation, so a real game will give other numbers.
 - If something needs attention, a short message appears in the window: the laptop is hot, it runs on battery, or another program
@@ -125,7 +127,7 @@ In our tests Auto took 59-71 W, Work 63-105 W and Game 80-121 W. The first secon
 - Work goes back to Auto after about 10 calm minutes. It also gives compilers normal priority.
 - English and Russian. It follows the Windows language, or you can choose in the tray menu.
 
-<img src="assets/test.png" width="420" alt="Test result: CPU and GPU temperature, FPS and 1% low, the last run in white and the one before in grey">
+<img src="assets/test.png" width="420" alt="Test result: CPU and GPU temperature, FPS and FPS in the worst moments, the last run in white and the one before in grey">
 
 Why the clock caps: without them one busy core on our test CPU jumps to 5.3 GHz, takes up to 79 W and hits 96 °C with almost no
 work done. The price is single-core speed. Compared with 5.3 GHz it is about 19% lower in Game and 28% lower in Auto.
