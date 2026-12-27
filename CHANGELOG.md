@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2.0
+
+- A test in the window. TEST above the graph plays a fixed five-minute scenario of frames, like an active game that wants 240 frames a second. Then it shows the temperatures, the average FPS and the FPS in the worst moments, next to your previous runs
+- The "avg" watts of the graphics card are measured again: 110 W in Quiet and Auto, 130, 145 and 165 W for Low, Mid and High in Work and Game
+- Peak watts next to the peak temperatures under the graph
+- For developers: `blade-cli load` runs the same load alone
+
 ## 1.1.3
 
 - Fan speed on the graph is a dotted line, and calm fans lie low: 2500 rpm is the lowest grid line, 5000 rpm is the top

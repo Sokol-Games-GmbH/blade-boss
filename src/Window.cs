@@ -13,6 +13,7 @@ using Microsoft.Win32;
 
 namespace BladeBoss
 {
+    sealed class TestResult { public string Setup; public int Cpu, Gpu, Fps, Low; public bool Hot, GpuHot; } // temperatures (-1: no reading), frames a second and the 1% low
     struct Sample { public int Cpu, Gpu, CpuTemp, GpuTemp, Fan; public double CpuWatts, GpuWatts; }
 
     // What the window shows; filled by Tray every tick.
@@ -23,6 +24,8 @@ namespace BladeBoss
         public int Load, Temp = -1; public double Watts = -1, Ghz = -1, MaxWatts = -1, MaxGhz = -1;
         public int GpuLoad = -1, GpuTemp = -1; public double GpuWatts = -1, GpuGhz = -1, GpuMaxWatts = -1, GpuMaxGhz = -1;
         public int Fan1 = -1, Fan2 = -1;
+        public int TestLeft = -1; // seconds, -1: no test is running
+        public bool ShowResult; public readonly List<TestResult> Results = new List<TestResult>(); // newest first, shown in place of the graph
         public string Alert = ""; public bool Hot; // Alert: its line is empty until something needs attention
         public string Hardware = "", Update = "", Note = ""; // Update: the newer version, Note: the answer to a click on the version
         public readonly List<Sample> History = new List<Sample>(); // one per tick, collected with the window closed too
@@ -41,10 +44,11 @@ namespace BladeBoss
         readonly Rectangle[] levels = { new Rectangle(156, 526, 74, 38), new Rectangle(239, 526, 74, 38), new Rectangle(322, 526, 74, 38) };
         readonly Rectangle[] fans = { new Rectangle(156, 574, 115, 38), new Rectangle(281, 574, 115, 38) };
         readonly Rectangle close = new Rectangle(W - 48, 0, 48, 48), auto = new Rectangle(M, 644, Inner, 32), version = new Rectangle(188, 14, 50, 28), update = new Rectangle(242, 14, 90, 26);
+        readonly Rectangle test = new Rectangle(324, 243, 58, 24), back = new Rectangle(246, 243, 70, 24); // the test button never moves
         Bitmap logo;
-        int hot = -1; // 0..3 modes, 4 close, 5 autostart, 6..8 gpu level, 9..10 fans, 11 version, 12 update
+        int hot = -1; // 0..3 modes, 4 close, 5 autostart, 6..8 gpu level, 9..10 fans, 11 version, 12 update, 13 test or stop, 14 back to the graph
         Point grab; bool dragging;
-        public Action<Mode> Chosen; public Action<byte> LevelChosen; public Action<bool> FanChosen; public Action AutoClicked, VersionClicked, UpdateClicked; public Action<Point> Moved;
+        public Action<Mode> Chosen; public Action<byte> LevelChosen; public Action<bool> FanChosen; public Action AutoClicked, VersionClicked, UpdateClicked, TestClicked, BackClicked; public Action<Point> Moved;
 
         public Panel(View view, Icon icon)
         {
@@ -88,12 +92,17 @@ namespace BladeBoss
         }
         protected override void OnKeyDown(KeyEventArgs e) { if (e.KeyCode == Keys.Escape) Hide(); base.OnKeyDown(e); }
 
+        bool Results { get { return v.ShowResult && v.TestLeft < 0 && v.Results.Count > 0; } }
+        static Rectangle Grow(Rectangle r) { r.Inflate(3, 5); return r; } // small buttons are easier to hit
+
         int Hit(Point p)
         {
             Point l = new Point((int)(p.X / k), (int)(p.Y / k));
             if (close.Contains(l)) return 4;
             if (v.Update != "" && v.Note == "" && update.Contains(l)) return 12;
             if (version.Contains(l)) return 11;
+            if (Grow(test).Contains(l)) return 13;
+            if (Results && Grow(back).Contains(l)) return 14;
             for (int i = 0; i < 4; i++) if (modes[i].Contains(l)) return i;
             if (v.Mode != Mode.Quiet && !v.NoLevels) for (int i = 0; i < 3; i++) if (levels[i].Contains(l)) return 6 + i;
             for (int i = 0; i < (v.NoFans ? 1 : 2); i++) if (fans[i].Contains(l)) return 9 + i;
@@ -125,6 +134,8 @@ namespace BladeBoss
             else if (h == 5) { if (AutoClicked != null) AutoClicked(); }
             else if (h == 12) { if (UpdateClicked != null) UpdateClicked(); }
             else if (h == 11) { if (VersionClicked != null) VersionClicked(); }
+            else if (h == 13) { if (TestClicked != null) TestClicked(); }
+            else if (h == 14) { if (BackClicked != null) BackClicked(); }
             else if (h >= 9) { if (FanChosen != null) FanChosen(h == 10); }
             else if (h >= 6) { if (LevelChosen != null) LevelChosen((byte)(h - 6)); }
             else if (h >= 0 && Chosen != null) Chosen((Mode)h);
@@ -188,7 +199,7 @@ namespace BladeBoss
 
             Meter(g, M, L.T("PROCESSOR", "ПРОЦЕССОР"), Green, v.Load, v.Temp, v.Watts, v.MaxWatts, v.Ghz, v.MaxGhz);
             Meter(g, Second, L.T("GRAPHICS", "ВИДЕОКАРТА"), Blue, v.GpuLoad, v.GpuTemp, v.GpuWatts, v.GpuMaxWatts, v.GpuGhz, v.GpuMaxGhz);
-            Graph(g, new Rectangle(M, 236, Inner, 150));
+            if (Results) Result(g, new Rectangle(M, 236, Inner, 150)); else Graph(g, new Rectangle(M, 236, Inner, 150));
 
             string[] names = { L.T("QUIET", "ТИХО"), L.T("AUTO", "АВТО"), L.T("WORK", "РАБОТА"), L.T("GAME", "ИГРА") };
             string[] levelNames = { L.T("LOW", "МИН"), L.T("MID", "СРЕДН"), L.T("HIGH", "МАКС") };
@@ -237,26 +248,29 @@ namespace BladeBoss
         void Graph(Graphics g, Rectangle r)
         {
             Fill(g, Card, r); Frame(g, Edge, r);
-            Say(g, L.T("Load, 10 minutes", "Нагрузка, 10 минут"), 14, false, Dim, new RectangleF(r.X + 14, r.Y + 8, 220, 20), StringAlignment.Near);
+            string title = v.TestLeft < 0 ? L.T("Load 10 min", "Нагрузка 10 мин") : string.Format(L.T("Test {0}:{1:00}", "Тест {0}:{1:00}"), v.TestLeft / 60, v.TestLeft % 60);
+            Say(g, title, 14, false, v.TestLeft < 0 ? Dim : Color.White, new RectangleF(r.X + 14, r.Y + 8, 170, 20), StringAlignment.Near);
+            if (v.TestLeft < 0) Quiet(g, test, 13, L.T("TEST", "ТЕСТ")); else Button(g, test, 13, true, false, L.T("STOP", "СТОП"), 14); // green while the test runs
             Rectangle plot = new Rectangle(r.X + 14, r.Y + 34, r.Width - 28, 80);
             Fill(g, Back, plot);
             for (int i = 1; i < 4; i++) Fill(g, Net, new RectangleF(plot.X, plot.Y + plot.Height * i / 4f, plot.Width, 1)); // 25, 50, 75 %
             for (int i = 1; i < 5; i++) Fill(g, Net, new RectangleF(plot.X + plot.Width * i / 5f, plot.Y, 1, plot.Height)); // two minutes
             Line(g, plot, Blue, false);
             Line(g, plot, Green, true);
-            FanLine(g, plot, r);
+            FanLine(g, plot, test.X - 10, r.Y + 8);
             Frame(g, Edge, plot);
-            int cpu = 0, card = 0;
-            foreach (Sample x in v.History) { cpu = Math.Max(cpu, x.CpuTemp); card = Math.Max(card, x.GpuTemp); }
-            if (cpu > 0) Say(g, L.T("CPU peak ", "Пик процессора ") + cpu + "°C", 14, true, Green, new RectangleF(r.X + 14, r.Y + 121, 170, 22), StringAlignment.Near);
-            if (card > 0) Say(g, L.T("GPU peak ", "Пик видеокарты ") + card + "°C", 14, true, Blue, new RectangleF(r.Right - 184, r.Y + 121, 170, 22), StringAlignment.Far);
+            int cpu = 0, card = 0; double watts = 0, cardWatts = 0; // the peaks are not of the same moment
+            foreach (Sample x in v.History) { cpu = Math.Max(cpu, x.CpuTemp); card = Math.Max(card, x.GpuTemp); watts = Math.Max(watts, x.CpuWatts); cardWatts = Math.Max(cardWatts, x.GpuWatts); }
+            string unit = L.T(" W", " Вт");
+            if (cpu > 0) Say(g, L.T("CPU peak ", "Пик ЦП ") + cpu + "°C" + (watts > 0 ? " / " + watts.ToString("0") + unit : ""), 14, true, Green, new RectangleF(r.X + 14, r.Y + 121, 172, 22), StringAlignment.Near);
+            if (card > 0) Say(g, L.T("GPU peak ", "Пик видео ") + card + "°C" + (cardWatts > 0 ? " / " + cardWatts.ToString("0") + unit : ""), 14, true, Blue, new RectangleF(r.Right - 186, r.Y + 121, 172, 22), StringAlignment.Far);
         }
 
         // Calm fans lie low: 2500 rpm is the lowest grid line, 5000 is the top.
         static float FanHeight(int rpm) { return rpm < 2500 ? rpm / 2500f * 0.25f : Math.Min(1, 0.25f + (rpm - 2500) / 2500f * 0.75f); }
 
         // Fan speed on top of the load, white dots. Laptops that don't report it have no line.
-        void FanLine(Graphics g, Rectangle r, Rectangle card)
+        void FanLine(Graphics g, Rectangle r, int legendRight, int legendY)
         {
             int n = v.History.Count; bool any = false;
             using (Pen p = new Pen(Color.White, 2))
@@ -276,8 +290,33 @@ namespace BladeBoss
                 }
                 if (!any) return;
                 string word = L.T("Fans", "Вентиляторы"); int width = L.Ru ? 90 : 34;
-                g.DrawLine(p, card.Right - 14 - width - 28, card.Y + 19, card.Right - 14 - width - 6, card.Y + 19);
-                Say(g, word, 14, false, Color.White, new RectangleF(card.Right - 14 - width, card.Y + 8, width, 20), StringAlignment.Far);
+                g.DrawLine(p, legendRight - width - 28, legendY + 11, legendRight - width - 6, legendY + 11);
+                Say(g, word, 14, false, Color.White, new RectangleF(legendRight - width, legendY, width, 20), StringAlignment.Far);
+            }
+        }
+
+        // A small button that does not ask for attention.
+        void Quiet(Graphics g, Rectangle r, int id, string name)
+        {
+            Fill(g, hot == id ? Hover : Card, r); Frame(g, hot == id ? Green : Edge, r);
+            Say(g, name, 14, true, hot == id ? Color.White : Dim, r, StringAlignment.Center);
+        }
+
+        // The last tests in place of the graph: the newest on top, older ones dimmed, so two setups can be compared.
+        void Result(Graphics g, Rectangle r)
+        {
+            Fill(g, Card, r); Frame(g, Edge, r);
+            Say(g, L.T("Test result", "Результат теста"), 14, false, Dim, new RectangleF(r.X + 14, r.Y + 8, 160, 20), StringAlignment.Near);
+            Quiet(g, back, 14, L.T("GRAPH", "ГРАФИК")); Quiet(g, test, 13, L.T("TEST", "ТЕСТ"));
+            int[] x = { 14, 146, 204, 258, 302 }, w = { 128, 50, 50, 46, 56 };
+            string[] head = { L.T("Setup", "Режим"), L.T("CPU", "Проц."), L.T("GPU", "Видео"), "FPS", "FPS ↓" }; // the average and the 1% low
+            for (int c = 0; c < 5; c++) Say(g, head[c], 14, false, Dim, new RectangleF(r.X + x[c], r.Y + 36, w[c], 20), c == 0 ? StringAlignment.Near : StringAlignment.Far);
+            for (int i = 0; i < v.Results.Count; i++)
+            {
+                TestResult t = v.Results[i]; Color ink = i == 0 ? Color.White : Off; // only the last run stands out
+                string[] cell = { t.Setup, t.Cpu > 0 ? t.Cpu + "°C" : "—", t.Gpu > 0 ? t.Gpu + "°C" : "—", t.Fps.ToString(), t.Low.ToString() };
+                for (int c = 0; c < 5; c++)
+                    Say(g, cell[c], 15, true, (c == 1 && t.Hot) || (c == 2 && t.GpuHot) ? Red : ink, new RectangleF(r.X + x[c], r.Y + 57 + i * 21, w[c], 21), c == 0 ? StringAlignment.Near : StringAlignment.Far);
             }
         }
 
@@ -323,6 +362,11 @@ namespace BladeBoss
         const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run", RunName = "BladeBoss";
         const int TickSeconds = 2, CheckSeconds = 10, FirstUpdateCheck = 20, UpdateCheckSeconds = 24 * 3600, UpdateRetrySeconds = 3600;
         public const int HistoryPoints = 600 / TickSeconds;
+#if QUICK
+        const int TestSeconds = 20; // a developer build, to check the test itself
+#else
+        const int TestSeconds = 300;
+#endif
         readonly double baseGhz = BaseClock();
         static string Name(Mode m) { return m == Mode.Quiet ? L.T("Quiet", "Тихо") : m == Mode.Auto ? L.T("Auto", "Авто") : m == Mode.Work ? L.T("Work", "Работа") : L.T("Game", "Игра"); }
         readonly string dir = DataFolder();
@@ -355,6 +399,8 @@ namespace BladeBoss
         bool checking;
         string error;
         Icon current; Color currentColor;
+        Process test; DateTime testEnd; string testSetup, testSetupPlain; bool testDone;
+        int testCard, testCpu, testGpu, testFan, testTicks; int testFps, testLow, testLate; double testWatts, testCardWatts; // testCard: 0 not known yet, 1 loaded, 2 not loaded
 
         public Tray(WaitHandle show, bool open)
         {
@@ -384,6 +430,8 @@ namespace BladeBoss
             panel.AutoClicked = delegate { ToggleAutostart(); Refresh(view.Load); };
             panel.VersionClicked = delegate { CheckUpdate(true); };
             panel.UpdateClicked = OpenUpdatePage;
+            panel.TestClicked = ToggleTest;
+            panel.BackClicked = delegate { view.ShowResult = false; panel.Invalidate(); };
             panel.Moved = delegate(Point p) { Write(WindowFile, p.X + "," + p.Y); };
             panel.Place(SavedPlace());
             IntPtr force = panel.Handle; // BeginInvoke below needs a real window
@@ -520,6 +568,7 @@ namespace BladeBoss
 
         void Choose(Mode m)
         {
+            if (test != null) StopTest("the mode was changed");
             mode = m;
             boost.Reset(); work.Reset(); lost = 0;
             pending = true; retryIn = 0;
@@ -529,6 +578,7 @@ namespace BladeBoss
 
         void ChooseLevel(byte level)
         {
+            if (test != null) StopTest("the graphics level was changed");
             gpuLevel[(int)mode] = level;
             pending = true; retryIn = 0; lost = 0;
             Write(GpuFile, string.Join("", gpuLevel));
@@ -537,10 +587,79 @@ namespace BladeBoss
 
         void ChooseFan(bool max)
         {
+            if (test != null) StopTest("the fans were changed");
             fanMax[(int)mode] = max;
             pending = true; retryIn = 0; lost = 0;
             Write(FanFile, Profile.Fans(fanMax));
             Tick();
+        }
+
+        // What is set now, the way the buttons call it. plain: in English, for the clipboard and the log.
+        string Setup(bool plain)
+        {
+            string[] level = plain ? new string[] { "Low", "Mid", "High" } : new string[] { L.T("Low", "Мин"), L.T("Mid", "Средн"), L.T("High", "Макс") };
+            string name = plain ? mode.ToString() : Name(mode);
+            return mode == Mode.Quiet || view.NoLevels ? name : name + " · " + level[gpuLevel[(int)mode]];
+        }
+
+        // The test loads the laptop like a game for five minutes with what is set now. Changing the setup stops it.
+        void ToggleTest()
+        {
+            if (test != null) { StopTest("stopped by hand"); return; }
+            if (!mains) { Note(L.T("plug in first", "нужна зарядка"), 6); return; }
+            Process p = new Process();
+            p.StartInfo = new ProcessStartInfo(Application.ExecutablePath, "--load " + TestSeconds);
+            p.StartInfo.UseShellExecute = false; p.StartInfo.RedirectStandardOutput = true; p.StartInfo.CreateNoWindow = true;
+            p.EnableRaisingEvents = true;
+            p.OutputDataReceived += delegate(object s, DataReceivedEventArgs e) { string line = e.Data; if (line != null) try { panel.BeginInvoke((Action)delegate { TestSaid(p, line); }); } catch (InvalidOperationException) { } };
+            p.Exited += delegate { try { p.WaitForExit(); panel.BeginInvoke((Action)delegate { TestEnded(p); }); } catch (Exception) { } }; // WaitForExit: the last lines have arrived
+            try { p.Start(); p.BeginOutputReadLine(); }
+            catch (Exception e) { Log("test: " + e.Message); Note(L.T("test failed", "тест не запустился"), 6); return; }
+            test = p; testEnd = DateTime.UtcNow.AddSeconds(TestSeconds); testDone = false;
+            testCard = testCpu = testGpu = testFan = testTicks = 0; testWatts = testCardWatts = 0;
+            testSetup = Setup(false); testSetupPlain = Setup(true) + ", fans " + (FanMax ? "max" : "auto");
+            view.TestLeft = TestSeconds; view.ShowResult = false;
+            Log("test started: " + testSetupPlain);
+            Refresh(view.Load);
+        }
+
+        void StopTest(string why)
+        {
+            Process p = test; test = null; view.TestLeft = -1;
+            try { p.Kill(); } catch (Exception) { } // TestEnded disposes it
+            Log("test ended: " + why);
+            Note(L.T("test stopped", "тест остановлен"), 6);
+        }
+
+        void TestSaid(Process p, string line)
+        {
+            if (p != test) return;
+            string[] w = line.Split(' ');
+            if (line == "gpu yes") testCard = 1;
+            else if (line == "gpu no") testCard = 2;
+            else if (w.Length == 4 && w[0] == "done" && int.TryParse(w[1], out testFps) && int.TryParse(w[2], out testLow) && int.TryParse(w[3], out testLate)) testDone = true;
+            Refresh(view.Load);
+        }
+
+        void TestEnded(Process p)
+        {
+            bool ours = p == test;
+            p.Dispose();
+            if (!ours) return; // stopped earlier
+            test = null; view.TestLeft = -1;
+            if (!testDone) { Log("test ended: the load stopped by itself"); Note(L.T("test failed", "тест прервался"), 8); Refresh(view.Load); return; }
+            int n = Math.Max(1, testTicks);
+            TestResult t = new TestResult();
+            t.Setup = testSetup; t.Cpu = testCpu > 0 ? testCpu : -1; t.Gpu = testCard == 1 && testGpu > 0 ? testGpu : -1;
+            t.Hot = testCpu >= 98; t.GpuHot = t.Gpu >= 87;
+            t.Fps = testFps; t.Low = testLow;
+            string full = string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0}: CPU {1}, {2:0} W; GPU {3}, {4:0} W; fans up to {5} rpm; {6} fps of {7}, 1% low {8}, {9} late frames",
+                testSetupPlain, testCpu > 0 ? testCpu + " C" : "no reading", testWatts / n, testCard != 1 ? "not loaded" : testGpu > 0 ? testGpu + " C" : "no reading", testCardWatts / n, testFan, testFps, GameLoad.Goal, testLow, testLate);
+            view.Results.Insert(0, t);
+            if (view.Results.Count > 3) view.Results.RemoveAt(3);
+            view.ShowResult = true;
+            Log("test: " + full);
+            Refresh(view.Load);
         }
 
         bool FanMax { get { return fanMax[(int)mode]; } }
@@ -568,6 +687,11 @@ namespace BladeBoss
             }
             catch (Exception) { if (sensors != null) sensors.Dispose(); sensors = null; view.Fan1 = view.Fan2 = -1; }
             view.Temp = cpuTemp;
+            if (test != null)
+            {
+                view.TestLeft = Math.Max(0, (int)Math.Ceiling((testEnd - DateTime.UtcNow).TotalSeconds));
+                testCpu = Math.Max(testCpu, cpuTemp); testGpu = Math.Max(testGpu, gpuTemp); testFan = Math.Max(testFan, Math.Max(view.Fan1, view.Fan2));
+            }
             hotCpu = Math.Max(hotCpu, cpuTemp); hotGpu = Math.Max(hotGpu, gpuTemp);
             guard.Blind = Machine.NoTemps;
             guard.TooHot = Profile.CutAt(mode);
@@ -600,6 +724,8 @@ namespace BladeBoss
             else if (pending) ApplyNow(load);
             else if ((checkIn -= TickSeconds) <= 0) Check();
             Refresh(load);
+            if (test != null && !mains) StopTest("unplugged");
+            else if (test != null && view.Watts > 0) { testWatts += view.Watts; testCardWatts += Math.Max(0, view.GpuWatts); testTicks++; }
             Sample p = new Sample();
             p.Cpu = load; p.Gpu = view.GpuLoad; p.CpuWatts = view.Watts; p.GpuWatts = view.GpuWatts;
             p.Fan = view.Fan1 < 0 && view.Fan2 < 0 ? -1 : Math.Max(view.Fan1, view.Fan2);
@@ -653,7 +779,10 @@ namespace BladeBoss
                 : lost > 3 ? L.T("Another program changes the mode (Synapse?)", "Режим сбивает другая программа (Synapse?)")
                 : cut ? L.T("Very hot, power is reduced", "Очень горячо, мощность снижена")
                 : view.Hot ? L.T("Hot, fans at full speed", "Горячо, вентиляторы на полную")
-                : !mains ? L.T("On battery, no boost", "От батареи, без разгона") : "";
+                : !mains ? L.T("On battery, no boost", "От батареи, без разгона")
+                : test == null ? ""
+                : testCard == 1 ? L.T("Test: goal " + GameLoad.Goal + " FPS", "Тест: цель " + GameLoad.Goal + " FPS")
+                : testCard == 2 ? L.T("Test: CPU only, goal " + GameLoad.Goal + " FPS", "Тест: только процессор, цель " + GameLoad.Goal + " FPS") : L.T("Test...", "Тест...");
             for (int i = 0; i < items.Length; i++) items[i].Checked = (int)mode == i;
             string tip = Name(mode) + ": " + (view.Temp > 0 ? view.Temp + "°C, " : "") + L.T("CPU ", "ЦП ") + load + "%" + (view.Watts < 0 ? "" : string.Format(", {0:0} ", view.Watts) + L.T("W", "Вт"));
             icon.Text = view.Error ? L.T("Blade Boss: error", "Blade Boss: есть ошибка") : tip;
@@ -708,6 +837,7 @@ namespace BladeBoss
 
         void Quit()
         {
+            if (test != null) StopTest("exit");
             timer.Stop(); live.Stop();
             free.Step(false, false);
             SystemEvents.PowerModeChanged -= OnPower;
