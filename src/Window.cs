@@ -313,12 +313,11 @@ namespace BladeBoss
             for (int c = 0; c < 5; c++) Say(g, head[c], 14, false, Dim, new RectangleF(r.X + x[c], r.Y + 36, w[c], 20), c == 0 ? StringAlignment.Near : StringAlignment.Far);
             for (int i = 0; i < v.Results.Count; i++)
             {
-                TestResult t = v.Results[i]; Color ink = i == 0 ? Color.White : Color.FromArgb(140, 140, 140);
+                TestResult t = v.Results[i]; Color ink = i == 0 ? Color.White : Off; // only the last run stands out
                 string[] cell = { t.Setup, t.Cpu > 0 ? t.Cpu + "°C" : "—", t.CpuScore.ToString("N0", f), t.Gpu > 0 ? t.Gpu + "°C" : "—", t.GpuScore < 0 ? "—" : t.GpuScore.ToString("N0", f) };
                 for (int c = 0; c < 5; c++)
                     Say(g, cell[c], 15, true, (c == 1 && t.Hot) || (c == 3 && t.GpuHot) ? Red : ink, new RectangleF(r.X + x[c], r.Y + 57 + i * 21, w[c], 21), c == 0 ? StringAlignment.Near : StringAlignment.Far);
             }
-            Say(g, L.T("3 min test. A long game runs hotter.", "Тест 3 мин. Долгая игра греет сильнее."), 14, false, Dim, new RectangleF(r.X + 14, r.Y + 123, r.Width - 28, 20), StringAlignment.Near);
         }
 
         void Line(Graphics g, Rectangle r, Color c, bool cpu)
@@ -366,7 +365,7 @@ namespace BladeBoss
 #if QUICK
         const int TestSeconds = 20; // a developer build, to check the test itself
 #else
-        const int TestSeconds = 180;
+        const int TestSeconds = 300;
 #endif
         readonly double baseGhz = BaseClock();
         static string Name(Mode m) { return m == Mode.Quiet ? L.T("Quiet", "Тихо") : m == Mode.Auto ? L.T("Auto", "Авто") : m == Mode.Work ? L.T("Work", "Работа") : L.T("Game", "Игра"); }
@@ -603,7 +602,7 @@ namespace BladeBoss
             return mode == Mode.Quiet || view.NoLevels ? name : name + " · " + level[gpuLevel[(int)mode]];
         }
 
-        // The test loads the laptop like a game for three minutes with what is set now. Changing the setup stops it.
+        // The test loads the laptop like a game for five minutes with what is set now. Changing the setup stops it.
         void ToggleTest()
         {
             if (test != null) { StopTest("stopped by hand"); return; }

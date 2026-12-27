@@ -575,7 +575,9 @@ namespace BladeBoss
         // Check them with blade-cli modes.
         public static int Watts(Mode m) { return m == Mode.Quiet ? 30 : m == Mode.Auto ? 60 : m == Mode.Work ? 90 : 110; }
         public static double Ghz(Mode m) { return m == Mode.Quiet ? 3.2 : m == Mode.Auto ? 3.8 : m == Mode.Work ? 4.0 : 4.4; }
-        public static int GpuWatts(Mode m, int level) { return m == Mode.Quiet ? 120 : level == 0 ? 125 : level == 1 ? 135 : 145; } // steady, full load
+        // What the graphics card takes when it is fully busy with the test's load, close to the limit the driver reports. The laptop moves up to
+        // 25 W between the processor and the card, so with a busy processor it is less. Auto with Mid or High was not measured.
+        public static int GpuWatts(Mode m, int level) { return m == Mode.Quiet || (m == Mode.Auto && level == 0) ? 110 : level == 0 ? 130 : level == 1 ? 145 : 165; }
         // Game is the only mode that starts with everything at full: the graphics card and the fans. Both can be switched back by hand.
         public static byte DefaultGpu(Mode m) { return m == Mode.Game ? (byte)2 : (byte)0; }
         public static bool DefaultFan(Mode m) { return m == Mode.Game; }
@@ -916,8 +918,8 @@ namespace BladeBoss
         }
     }
 
-    // The load for the window's test, like a game: the graphics card is busy all the time, a quarter of the processor threads too,
-    // and as many more work in bursts. It runs as a separate process, so a failure in the graphics driver cannot stop the fan control.
+    // The load for the window's test: a fixed scenario like an active game, the same in every run, so the graph shows clear steps.
+    // It runs as a separate process, so a failure in the graphics driver cannot stop the fan control.
     static class GameLoad
     {
         const string Cl = "OpenCL.dll"; // comes with the graphics driver
@@ -935,7 +937,17 @@ namespace BladeBoss
         [DllImport(Cl)] static extern int clFinish(IntPtr queue);
 
         const string Kernel = "__kernel void burn(__global float* a){int i=get_global_id(0);float x=a[i]+i*1e-7f;for(int k=0;k<400;k++){x=sin(x)*1.0001f+cos(x*0.5f);}a[i]=x;}";
-        const int BurstSeconds = 4;
+        [DllImport("winmm.dll")] static extern uint timeBeginPeriod(uint ms);
+
+        // Three equal laps of four scenes. The processor climbs in steps: a quarter, a half, three quarters of its threads with the graphics
+        // card fully busy, then all threads with the graphics card at half. The graph shows it as stairs.
+        static readonly double[] CpuScene = { 0.25, 0.5, 0.75, 1 }, GpuScene = { 1, 1, 1, 0.5 };
+        const int Laps = 3;
+        public static void Scene(double done, out double cpu, out double gpu) // done: 0..1 of the test
+        {
+            int i = Math.Min(Laps * 4 - 1, Math.Max(0, (int)(done * Laps * 4))) % 4;
+            cpu = CpuScene[i]; gpu = GpuScene[i];
+        }
 
         // Work done per second, rounded. A pass of the graphics card counts as 20 processor blocks, so the two scores are of a similar size.
         // They are separate on purpose: with a busy graphics card the laptop gives power to one part by taking it from the other.
@@ -950,16 +962,18 @@ namespace BladeBoss
             Native.SetProcessInformation(self.Handle, 4, new int[] { 1, 1, 0 }, 12); // a process without a window must not be slowed down as background work
             DateTime start = DateTime.UtcNow, end = start.AddSeconds(seconds);
             long blocks = 0, passes = -1;
-            int steady = Math.Max(1, Environment.ProcessorCount / 4);
-            for (int i = 0; i < steady * 2; i++)
+            int count = Environment.ProcessorCount;
+            timeBeginPeriod(1); // exact short pauses for the graphics card at half load
+            for (int i = 0; i < count; i++)
             {
-                bool burst = i >= steady; int seed = i;
+                int seed = i;
                 Thread t = new Thread(delegate()
                 {
                     uint[] m = new uint[1 << 18]; uint x = (uint)(seed * 7919 + 1); double d = 1;
                     while (DateTime.UtcNow < end)
                     {
-                        if (burst && (int)(DateTime.UtcNow - start).TotalSeconds / BurstSeconds % 2 == 1) { Thread.Sleep(50); continue; }
+                        double cpu, gpu; Scene((DateTime.UtcNow - start).TotalSeconds / seconds, out cpu, out gpu);
+                        if (seed >= Math.Max(1, Math.Round(cpu * count))) { Thread.Sleep(50); continue; } // not this thread's scene
                         for (int k = 0; k < 100000; k++) { x ^= x << 13; x ^= x >> 17; x ^= x << 5; uint j = x & 0x3ffff; m[j] += x; if ((m[(j * 31) & 0x3ffff] & 1) == 0) x += m[j]; else d = d * 1.0000001 + x; }
                         Interlocked.Increment(ref blocks);
                     }
@@ -969,10 +983,11 @@ namespace BladeBoss
             }
             Thread card = new Thread(delegate()
             {
-                try { passes = Card(end); } catch (Exception) { } // no OpenCL.dll, an old driver
+                try { passes = Card(start, end); } catch (Exception) { } // no OpenCL.dll, an old driver
                 if (passes < 0) Console.WriteLine("gpu no");
             });
-            card.IsBackground = true; card.Start();
+            card.IsBackground = true; card.Priority = ThreadPriority.Highest; // it only feeds the graphics card and must not wait behind the busy threads
+            card.Start();
             while (DateTime.UtcNow < end) Thread.Sleep(200);
             card.Join(3000);
             Console.WriteLine("done {0} {1}", Interlocked.Read(ref blocks) / seconds, passes < 0 ? -1 : passes / seconds);
@@ -980,7 +995,7 @@ namespace BladeBoss
         }
 
         // Passes done, or -1 when the graphics card could not be loaded.
-        static long Card(DateTime end)
+        static long Card(DateTime start, DateTime end)
         {
             uint count; IntPtr[] platforms = new IntPtr[8];
             if (clGetPlatformIDs(8, platforms, out count) != 0) return -1;
@@ -1009,11 +1024,15 @@ namespace BladeBoss
             IntPtr buffer = clCreateBuffer(context, 1, (IntPtr)(Items * 4), IntPtr.Zero, out err); if (err != 0) return -1;
             clSetKernelArg(kernel, 0, (IntPtr)IntPtr.Size, ref buffer);
             IntPtr[] size = { (IntPtr)Items };
-            long passes = 0;
+            long passes = 0; double total = (end - start).TotalSeconds, rest = 0; Stopwatch pass = new Stopwatch();
             while (DateTime.UtcNow < end)
             {
+                pass.Restart();
                 if (clEnqueueNDRangeKernel(queue, kernel, 1, IntPtr.Zero, size, null, 0, IntPtr.Zero, IntPtr.Zero) != 0 || clFinish(queue) != 0) return passes == 0 ? -1 : passes;
                 if (++passes == 1) Console.WriteLine("gpu yes");
+                double cpu, gpu; Scene((DateTime.UtcNow - start).TotalSeconds / total, out cpu, out gpu);
+                rest += pass.Elapsed.TotalMilliseconds * (1 - gpu) / gpu; // the pause this pass has earned
+                if (rest >= 2) { pass.Restart(); Thread.Sleep((int)rest); rest -= pass.Elapsed.TotalMilliseconds; }
             }
             return passes;
         }
@@ -1297,6 +1316,10 @@ namespace BladeBoss
             for (int i = 0; i < 50; i++) b.Step(90, 2, false);
             Check("never boosts on battery", !b.On);
             Check("only game starts with the fans and the graphics card at full", Profile.Fans(Profile.Fans("")) == "0001" && Profile.DefaultGpu(Mode.Game) == 2 && Profile.DefaultGpu(Mode.Quiet) + Profile.DefaultGpu(Mode.Auto) + Profile.DefaultGpu(Mode.Work) == 0);
+            double sc, sg; string scenes = "";
+            for (int i = 0; i < 12; i++) { GameLoad.Scene((i + 0.5) / 12, out sc, out sg); scenes += " " + (int)(sc * 100) + "/" + (int)(sg * 100); }
+            GameLoad.Scene(1, out sc, out sg);
+            Check("the test plays three equal laps, the processor climbs and then the graphics card rests", scenes == " 25/100 50/100 75/100 100/50 25/100 50/100 75/100 100/50 25/100 50/100 75/100 100/50" && sc == 1 && sg == 0.5);
             Check("the test scores: a graphics card that was not loaded is not a zero", GameLoad.GpuScore(-1) == -1 && GameLoad.GpuScore(300) == 6000 && GameLoad.CpuScore(6854) == 6850);
             Check("each mode keeps its own fan choice", Profile.Fans(Profile.Fans("1010")) == "1010" && Profile.Fans(Profile.Fans("0000")) == "0000");
             Check("the fan choice of version 1.0.0 is understood", Profile.Fans(Profile.Fans("max")) == "1111" && Profile.Fans(Profile.Fans("auto")) == "0001");

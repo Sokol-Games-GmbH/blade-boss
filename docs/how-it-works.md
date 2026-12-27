@@ -75,28 +75,32 @@ The app limits the clocks, so the watts depend on the work. In Work a heavy buil
 
 ## The test in the window
 
-TEST above the graph starts the same exe as a second process, `BladeBoss.exe --load 180`, with normal priority. If the graphics driver fails,
+TEST above the graph starts the same exe as a second process, `BladeBoss.exe --load 300`, with normal priority. If the graphics driver fails,
 only that process ends and the fan control keeps running. The load:
 
-- the graphics card runs an OpenCL kernel without pauses (`OpenCL.dll` comes with the graphics driver). The NVIDIA or AMD card is chosen, not
-  the graphics inside the processor;
-- a quarter of the processor threads work all the time, and as many more work in bursts, 4 s on and 4 s off.
+- the graphics card runs an OpenCL kernel (`OpenCL.dll` comes with the graphics driver). The NVIDIA or AMD card is chosen, not the graphics
+  inside the processor;
+- the scenario is fixed, three equal laps of four scenes (`GameLoad.Scene`). A quarter, a half and three quarters of the processor threads work
+  while the graphics card is fully busy, then all threads work and the card drops to half. On the graph the processor climbs in stairs and
+  the card dips at the end of each lap. Other programs that load the processor blur the stairs.
 
 The window keeps the hottest CPU and GPU temperature of the run. The scores are the work done per second: processor blocks, and graphics passes
 times 20, so that both numbers are of a similar size. They are only good for comparing your own runs. A temperature turns red at 98 °C for the
 CPU and at 87 °C for the GPU. Changing the mode, the graphics level or the fans stops the test, and so does unplugging. The full line with watts
 and fan speed goes to `blade-boss.log`. If the graphics card cannot be loaded, the test runs on the processor alone and says so.
 
-Three minutes on our Blade 16, four runs in Auto and two in Game:
+Five minutes on our Blade 16, while other programs took 20-35% of the processor:
 
 | Setup | CPU | CPU score | GPU | GPU score |
 |---|---|---|---|---|
-| Auto, graphics Low, automatic fans | 89-92 °C, 55-58 W | 6490-7190 | 75-78 °C, 107-111 W | 5120-5820 |
-| Game, graphics High, full fans | 88-98 °C, 37-46 W | 5130-5300 | 84-85 °C, 161-168 W | 6760-7260 |
+| Auto, graphics Low, automatic fans | 92 °C, 56 W | 9940 | 76 °C, 110 W | 5020 |
+| Game, graphics High, full fans, two runs | 95 °C, 46-50 W | 6660-7000 | 84-85 °C, 156-157 W | 6060-6100 |
 
-With a busy graphics card the controller shares the power between the two. Game with High gave the card about a quarter more work and took
-about a quarter from the processor. The same setup differs by up to 10% from run to run, and a run on a warm laptop is hotter: the second
-Game run started 25 s after another test and touched 98 °C.
+Game with High gives the card more power and the processor less, so the processor does less work there than in Auto with Low.
+
+With a busy graphics card the controller shares the power between the two: it can move up to 25 W, and the driver reports a limit of
+175 W for this card. Fully busy, the card took 132 W on Low, 147 W on Mid and 163 W on High in Game, and 110 W on Low in Auto. These are
+the "avg" numbers in the window.
 
 `blade-cli load 60` runs the same load alone. A build with `-define:QUICK` makes the test 20 s long.
 

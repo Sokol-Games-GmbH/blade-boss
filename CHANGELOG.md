@@ -2,7 +2,8 @@
 
 ## 1.2.0
 
-- A test in the window. TEST above the graph loads the laptop like a game for three minutes, then shows the temperatures and the work done by the processor and the graphics card, next to your previous runs
+- A test in the window. TEST above the graph plays a fixed five-minute scenario, like an active game, with clear steps on the graph. Then it shows the temperatures and the work done by the processor and the graphics card, next to your previous runs
+- The "avg" watts of the graphics card are measured again: 110 W in Quiet and Auto, 130, 145 and 165 W for Low, Mid and High in Work and Game
 - For developers: `blade-cli load` runs the same load alone
 
 ## 1.1.3
