@@ -47,6 +47,10 @@ setting of the laptop, but caps the clocks, runs the fans at full speed from the
 around 95 °C. In our heaviest test it touched 98-99 °C, and there Blade Boss lowered the power, before the 100 °C limit Intel sets for
 this processor.
 
+Two more things are simpler here. You don't have to pick power values yourself: there are four modes, and each has sensible limits.
+And you can turn the fans to full speed in any mode, also in Quiet and Auto, with one button, and the mode remembers it. In
+Synapse we found that switch only in the Custom mode.
+
 What we measured on our Blade 16 (i9-13950HX, RTX 4090): the top setting in Synapse (Custom, CPU Boost, GPU High, automatic fans)
 against Game in Blade Boss.
 
