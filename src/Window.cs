@@ -13,7 +13,7 @@ using Microsoft.Win32;
 
 namespace BladeBoss
 {
-    sealed class TestResult { public string Setup; public int Cpu, Gpu, CpuScore, GpuScore; public bool Hot, GpuHot; } // temperatures and work done, -1: no reading
+    sealed class TestResult { public string Setup; public int Cpu, Gpu, Fps, Low; public bool Hot, GpuHot; } // temperatures (-1: no reading), frames a second and the 1% low
     struct Sample { public int Cpu, Gpu, CpuTemp, GpuTemp, Fan; public double CpuWatts, GpuWatts; }
 
     // What the window shows; filled by Tray every tick.
@@ -308,16 +308,15 @@ namespace BladeBoss
             Fill(g, Card, r); Frame(g, Edge, r);
             Say(g, L.T("Test result", "Результат теста"), 14, false, Dim, new RectangleF(r.X + 14, r.Y + 8, 160, 20), StringAlignment.Near);
             Quiet(g, back, 14, L.T("GRAPH", "ГРАФИК")); Quiet(g, test, 13, L.T("TEST", "ТЕСТ"));
-            int[] x = { 14, 126, 182, 244, 298 }, w = { 122, 50, 50, 50, 60 };
-            string[] head = { L.T("Setup", "Режим"), L.T("CPU", "Проц."), L.T("score", "баллы"), L.T("GPU", "Видео"), L.T("score", "баллы") };
-            IFormatProvider f = System.Globalization.CultureInfo.GetCultureInfo(L.Ru ? "ru-RU" : "en-US");
+            int[] x = { 14, 146, 204, 258, 302 }, w = { 128, 50, 50, 46, 56 };
+            string[] head = { L.T("Setup", "Режим"), L.T("CPU", "Проц."), L.T("GPU", "Видео"), "FPS", L.T("1% low", "1% мин") };
             for (int c = 0; c < 5; c++) Say(g, head[c], 14, false, Dim, new RectangleF(r.X + x[c], r.Y + 36, w[c], 20), c == 0 ? StringAlignment.Near : StringAlignment.Far);
             for (int i = 0; i < v.Results.Count; i++)
             {
                 TestResult t = v.Results[i]; Color ink = i == 0 ? Color.White : Off; // only the last run stands out
-                string[] cell = { t.Setup, t.Cpu > 0 ? t.Cpu + "°C" : "—", t.CpuScore.ToString("N0", f), t.Gpu > 0 ? t.Gpu + "°C" : "—", t.GpuScore < 0 ? "—" : t.GpuScore.ToString("N0", f) };
+                string[] cell = { t.Setup, t.Cpu > 0 ? t.Cpu + "°C" : "—", t.Gpu > 0 ? t.Gpu + "°C" : "—", t.Fps.ToString(), t.Low.ToString() };
                 for (int c = 0; c < 5; c++)
-                    Say(g, cell[c], 15, true, (c == 1 && t.Hot) || (c == 3 && t.GpuHot) ? Red : ink, new RectangleF(r.X + x[c], r.Y + 57 + i * 21, w[c], 21), c == 0 ? StringAlignment.Near : StringAlignment.Far);
+                    Say(g, cell[c], 15, true, (c == 1 && t.Hot) || (c == 2 && t.GpuHot) ? Red : ink, new RectangleF(r.X + x[c], r.Y + 57 + i * 21, w[c], 21), c == 0 ? StringAlignment.Near : StringAlignment.Far);
             }
         }
 
@@ -401,7 +400,7 @@ namespace BladeBoss
         string error;
         Icon current; Color currentColor;
         Process test; DateTime testEnd; string testSetup, testSetupPlain; bool testDone;
-        int testCard, testCpu, testGpu, testFan, testTicks; long testBlocks, testPasses; double testWatts, testCardWatts; // testCard: 0 not known yet, 1 loaded, 2 not loaded
+        int testCard, testCpu, testGpu, testFan, testTicks; int testFps, testLow, testLate; double testWatts, testCardWatts; // testCard: 0 not known yet, 1 loaded, 2 not loaded
 
         public Tray(WaitHandle show, bool open)
         {
@@ -638,7 +637,7 @@ namespace BladeBoss
             string[] w = line.Split(' ');
             if (line == "gpu yes") testCard = 1;
             else if (line == "gpu no") testCard = 2;
-            else if (w.Length == 3 && w[0] == "done" && long.TryParse(w[1], out testBlocks) && long.TryParse(w[2], out testPasses)) testDone = true;
+            else if (w.Length == 4 && w[0] == "done" && int.TryParse(w[1], out testFps) && int.TryParse(w[2], out testLow) && int.TryParse(w[3], out testLate)) testDone = true;
             Refresh(view.Load);
         }
 
@@ -651,11 +650,11 @@ namespace BladeBoss
             if (!testDone) { Log("test ended: the load stopped by itself"); Note(L.T("test failed", "тест прервался"), 8); Refresh(view.Load); return; }
             int n = Math.Max(1, testTicks);
             TestResult t = new TestResult();
-            t.Setup = testSetup; t.Cpu = testCpu > 0 ? testCpu : -1; t.Gpu = testPasses >= 0 && testGpu > 0 ? testGpu : -1;
+            t.Setup = testSetup; t.Cpu = testCpu > 0 ? testCpu : -1; t.Gpu = testCard == 1 && testGpu > 0 ? testGpu : -1;
             t.Hot = testCpu >= 98; t.GpuHot = t.Gpu >= 87;
-            t.CpuScore = GameLoad.CpuScore(testBlocks); t.GpuScore = GameLoad.GpuScore(testPasses);
-            string full = string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0}: CPU {1}, {2:0} W; GPU {3}, {4:0} W; fans up to {5} rpm; scores {6} and {7}",
-                testSetupPlain, testCpu > 0 ? testCpu + " C" : "no reading", testWatts / n, testPasses < 0 ? "not loaded" : testGpu > 0 ? testGpu + " C" : "no reading", testCardWatts / n, testFan, t.CpuScore, t.GpuScore);
+            t.Fps = testFps; t.Low = testLow;
+            string full = string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0}: CPU {1}, {2:0} W; GPU {3}, {4:0} W; fans up to {5} rpm; {6} fps of {7}, 1% low {8}, {9} late frames",
+                testSetupPlain, testCpu > 0 ? testCpu + " C" : "no reading", testWatts / n, testCard != 1 ? "not loaded" : testGpu > 0 ? testGpu + " C" : "no reading", testCardWatts / n, testFan, testFps, GameLoad.Goal, testLow, testLate);
             view.Results.Insert(0, t);
             if (view.Results.Count > 3) view.Results.RemoveAt(3);
             view.ShowResult = true;
@@ -782,8 +781,8 @@ namespace BladeBoss
                 : view.Hot ? L.T("Hot, fans at full speed", "Горячо, вентиляторы на полную")
                 : !mains ? L.T("On battery, no boost", "От батареи, без разгона")
                 : test == null ? ""
-                : testCard == 1 ? L.T("Test: CPU and GPU load", "Тест: процессор и видеокарта")
-                : testCard == 2 ? L.T("Test: CPU load only", "Тест: только процессор") : L.T("Test...", "Тест...");
+                : testCard == 1 ? L.T("Test: goal " + GameLoad.Goal + " FPS", "Тест: цель " + GameLoad.Goal + " FPS")
+                : testCard == 2 ? L.T("Test: CPU only, goal " + GameLoad.Goal + " FPS", "Тест: только процессор, цель " + GameLoad.Goal + " FPS") : L.T("Test...", "Тест...");
             for (int i = 0; i < items.Length; i++) items[i].Checked = (int)mode == i;
             string tip = Name(mode) + ": " + (view.Temp > 0 ? view.Temp + "°C, " : "") + L.T("CPU ", "ЦП ") + load + "%" + (view.Watts < 0 ? "" : string.Format(", {0:0} ", view.Watts) + L.T("W", "Вт"));
             icon.Text = view.Error ? L.T("Blade Boss: error", "Blade Boss: есть ошибка") : tip;
