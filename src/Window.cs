@@ -259,10 +259,11 @@ namespace BladeBoss
             Line(g, plot, Green, true);
             FanLine(g, plot, test.X - 10, r.Y + 8);
             Frame(g, Edge, plot);
-            int cpu = 0, card = 0;
-            foreach (Sample x in v.History) { cpu = Math.Max(cpu, x.CpuTemp); card = Math.Max(card, x.GpuTemp); }
-            if (cpu > 0) Say(g, L.T("CPU peak ", "Пик процессора ") + cpu + "°C", 14, true, Green, new RectangleF(r.X + 14, r.Y + 121, 170, 22), StringAlignment.Near);
-            if (card > 0) Say(g, L.T("GPU peak ", "Пик видеокарты ") + card + "°C", 14, true, Blue, new RectangleF(r.Right - 184, r.Y + 121, 170, 22), StringAlignment.Far);
+            int cpu = 0, card = 0; double watts = 0, cardWatts = 0; // the peaks are not of the same moment
+            foreach (Sample x in v.History) { cpu = Math.Max(cpu, x.CpuTemp); card = Math.Max(card, x.GpuTemp); watts = Math.Max(watts, x.CpuWatts); cardWatts = Math.Max(cardWatts, x.GpuWatts); }
+            string unit = L.T(" W", " Вт");
+            if (cpu > 0) Say(g, L.T("CPU peak ", "Пик ЦП ") + cpu + "°C" + (watts > 0 ? " / " + watts.ToString("0") + unit : ""), 14, true, Green, new RectangleF(r.X + 14, r.Y + 121, 172, 22), StringAlignment.Near);
+            if (card > 0) Say(g, L.T("GPU peak ", "Пик видео ") + card + "°C" + (cardWatts > 0 ? " / " + cardWatts.ToString("0") + unit : ""), 14, true, Blue, new RectangleF(r.Right - 186, r.Y + 121, 172, 22), StringAlignment.Far);
         }
 
         // Calm fans lie low: 2500 rpm is the lowest grid line, 5000 is the top.

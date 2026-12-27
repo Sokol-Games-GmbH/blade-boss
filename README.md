@@ -115,7 +115,7 @@ In our tests Auto took 59-71 W, Work 63-105 W and Game 80-121 W. The first secon
 - Game switches the graphics to High and the fans to full speed by itself. The other modes start with Low and automatic fans.
 - You can change the fans and the GPU power level by hand in any mode, and each mode remembers your choice.
 - The window shows load, temperature, watts and clocks of the CPU and the GPU, and the fan speed. The graph keeps the load and
-  the fan speed of the last 10 minutes with the peak temperatures under it, so you can run a benchmark and look at the result afterwards.
+  the fan speed of the last 10 minutes with the peak temperatures and watts under it, so you can run a benchmark and look at the result afterwards.
 - A test is built in. Press TEST above the graph, and for five minutes the app plays a fixed scenario, like an active game. Three
   times in a row the processor climbs in four steps while the graphics card is fully busy, and on the last step the card drops to
   half. You see it as stairs on the graph. Then the app shows the hottest temperatures and how much work the processor and the graphics card
