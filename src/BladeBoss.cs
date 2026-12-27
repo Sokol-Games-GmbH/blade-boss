@@ -24,7 +24,7 @@ using Microsoft.Win32.SafeHandles;
 namespace BladeBoss
 {
     // The only place with the version number: window, exe properties, `blade-cli version`, tools/release.sh.
-    static class App { public const string Version = "1.1.3"; }
+    static class App { public const string Version = "1.2.0"; }
 
     // Interface language: Russian on a Russian Windows, English everywhere else, or the choice from the tray menu.
     static class L
@@ -916,6 +916,109 @@ namespace BladeBoss
         }
     }
 
+    // The load for the window's test, like a game: the graphics card is busy all the time, a quarter of the processor threads too,
+    // and as many more work in bursts. It runs as a separate process, so a failure in the graphics driver cannot stop the fan control.
+    static class GameLoad
+    {
+        const string Cl = "OpenCL.dll"; // comes with the graphics driver
+        [DllImport(Cl)] static extern int clGetPlatformIDs(uint n, IntPtr[] p, out uint got);
+        [DllImport(Cl)] static extern int clGetDeviceIDs(IntPtr platform, ulong type, uint n, IntPtr[] d, out uint got);
+        [DllImport(Cl)] static extern int clGetDeviceInfo(IntPtr d, uint what, IntPtr size, byte[] v, out IntPtr length);
+        [DllImport(Cl)] static extern IntPtr clCreateContext(IntPtr props, uint n, IntPtr[] d, IntPtr notify, IntPtr user, out int err);
+        [DllImport(Cl)] static extern IntPtr clCreateCommandQueue(IntPtr context, IntPtr d, ulong props, out int err);
+        [DllImport(Cl)] static extern IntPtr clCreateProgramWithSource(IntPtr context, uint count, [MarshalAs(UnmanagedType.LPArray, ArraySubType = UnmanagedType.LPStr)] string[] source, IntPtr lengths, out int err);
+        [DllImport(Cl)] static extern int clBuildProgram(IntPtr program, uint n, IntPtr d, string options, IntPtr notify, IntPtr user);
+        [DllImport(Cl)] static extern IntPtr clCreateKernel(IntPtr program, string name, out int err);
+        [DllImport(Cl)] static extern IntPtr clCreateBuffer(IntPtr context, ulong flags, IntPtr size, IntPtr host, out int err);
+        [DllImport(Cl)] static extern int clSetKernelArg(IntPtr kernel, uint index, IntPtr size, ref IntPtr value);
+        [DllImport(Cl)] static extern int clEnqueueNDRangeKernel(IntPtr queue, IntPtr kernel, uint dim, IntPtr offset, IntPtr[] global, IntPtr[] local, uint waits, IntPtr wait, IntPtr done);
+        [DllImport(Cl)] static extern int clFinish(IntPtr queue);
+
+        const string Kernel = "__kernel void burn(__global float* a){int i=get_global_id(0);float x=a[i]+i*1e-7f;for(int k=0;k<400;k++){x=sin(x)*1.0001f+cos(x*0.5f);}a[i]=x;}";
+        const int BurstSeconds = 4;
+
+        // Work done per second, rounded. A pass of the graphics card counts as 20 processor blocks, so the two scores are of a similar size.
+        // They are separate on purpose: with a busy graphics card the laptop gives power to one part by taking it from the other.
+        public static int CpuScore(long blocks) { return (int)Math.Round(blocks / 10.0) * 10; }
+        public static int GpuScore(long passes) { return passes < 0 ? -1 : (int)passes * 20; }
+
+        // Prints "gpu yes" or "gpu no" once it is known, and at the end "done", processor blocks per second and graphics passes per second (-1: not loaded).
+        public static int Run(int seconds)
+        {
+            Process self = Process.GetCurrentProcess();
+            self.PriorityClass = ProcessPriorityClass.Normal;
+            Native.SetProcessInformation(self.Handle, 4, new int[] { 1, 1, 0 }, 12); // a process without a window must not be slowed down as background work
+            DateTime start = DateTime.UtcNow, end = start.AddSeconds(seconds);
+            long blocks = 0, passes = -1;
+            int steady = Math.Max(1, Environment.ProcessorCount / 4);
+            for (int i = 0; i < steady * 2; i++)
+            {
+                bool burst = i >= steady; int seed = i;
+                Thread t = new Thread(delegate()
+                {
+                    uint[] m = new uint[1 << 18]; uint x = (uint)(seed * 7919 + 1); double d = 1;
+                    while (DateTime.UtcNow < end)
+                    {
+                        if (burst && (int)(DateTime.UtcNow - start).TotalSeconds / BurstSeconds % 2 == 1) { Thread.Sleep(50); continue; }
+                        for (int k = 0; k < 100000; k++) { x ^= x << 13; x ^= x >> 17; x ^= x << 5; uint j = x & 0x3ffff; m[j] += x; if ((m[(j * 31) & 0x3ffff] & 1) == 0) x += m[j]; else d = d * 1.0000001 + x; }
+                        Interlocked.Increment(ref blocks);
+                    }
+                    GC.KeepAlive(d);
+                });
+                t.IsBackground = true; t.Start();
+            }
+            Thread card = new Thread(delegate()
+            {
+                try { passes = Card(end); } catch (Exception) { } // no OpenCL.dll, an old driver
+                if (passes < 0) Console.WriteLine("gpu no");
+            });
+            card.IsBackground = true; card.Start();
+            while (DateTime.UtcNow < end) Thread.Sleep(200);
+            card.Join(3000);
+            Console.WriteLine("done {0} {1}", Interlocked.Read(ref blocks) / seconds, passes < 0 ? -1 : passes / seconds);
+            return 0;
+        }
+
+        // Passes done, or -1 when the graphics card could not be loaded.
+        static long Card(DateTime end)
+        {
+            uint count; IntPtr[] platforms = new IntPtr[8];
+            if (clGetPlatformIDs(8, platforms, out count) != 0) return -1;
+            IntPtr device = IntPtr.Zero; bool separate = false;
+            for (int i = 0; i < count; i++)
+            {
+                uint n; IntPtr[] found = new IntPtr[8];
+                if (clGetDeviceIDs(platforms[i], 4, 8, found, out n) != 0) continue; // 4: graphics cards
+                for (int j = 0; j < n; j++)
+                {
+                    byte[] b = new byte[256]; IntPtr length;
+                    clGetDeviceInfo(found[j], 0x102C, (IntPtr)b.Length, b, out length); // vendor
+                    string vendor = Encoding.ASCII.GetString(b, 0, Math.Max(0, (int)length - 1));
+                    bool own = vendor.Contains("NVIDIA") || vendor.Contains("Advanced Micro"); // not the graphics inside the processor
+                    if (device == IntPtr.Zero || (own && !separate)) { device = found[j]; separate = own; }
+                }
+            }
+            if (device == IntPtr.Zero) return -1;
+            int err;
+            IntPtr context = clCreateContext(IntPtr.Zero, 1, new IntPtr[] { device }, IntPtr.Zero, IntPtr.Zero, out err); if (err != 0) return -1;
+            IntPtr queue = clCreateCommandQueue(context, device, 0, out err); if (err != 0) return -1;
+            IntPtr program = clCreateProgramWithSource(context, 1, new string[] { Kernel }, IntPtr.Zero, out err);
+            if (err != 0 || clBuildProgram(program, 0, IntPtr.Zero, "", IntPtr.Zero, IntPtr.Zero) != 0) return -1;
+            IntPtr kernel = clCreateKernel(program, "burn", out err); if (err != 0) return -1;
+            const int Items = 1 << 21;
+            IntPtr buffer = clCreateBuffer(context, 1, (IntPtr)(Items * 4), IntPtr.Zero, out err); if (err != 0) return -1;
+            clSetKernelArg(kernel, 0, (IntPtr)IntPtr.Size, ref buffer);
+            IntPtr[] size = { (IntPtr)Items };
+            long passes = 0;
+            while (DateTime.UtcNow < end)
+            {
+                if (clEnqueueNDRangeKernel(queue, kernel, 1, IntPtr.Zero, size, null, 0, IntPtr.Zero, IntPtr.Zero) != 0 || clFinish(queue) != 0) return passes == 0 ? -1 : passes;
+                if (++passes == 1) Console.WriteLine("gpu yes");
+            }
+            return passes;
+        }
+    }
+
     static class Program
     {
         [STAThread]
@@ -924,6 +1027,7 @@ namespace BladeBoss
 #if CLI
             return Cli(a);
 #else
+            if (a.Length == 2 && a[0] == "--load") return GameLoad.Run(int.Parse(a[1])); // the test in the window starts it
             bool first;
             using (EventWaitHandle show = new EventWaitHandle(false, EventResetMode.AutoReset, "BladeBoss.Show"))
             using (Mutex m = new Mutex(true, "BladeBoss.Tray", out first))
@@ -952,6 +1056,7 @@ namespace BladeBoss
                 if (c == "burn") { Burn(int.Parse(a[1]), a.Length > 2 && a[2] == "hiqos"); return 0; }
                 if (c == "version") { Console.WriteLine(App.Version); return 0; }
                 if (c == "selftest") return SelfTest();
+                if (c == "load") return GameLoad.Run(int.Parse(a[1])); // the load of the window's test alone
                 if (c == "modes") return Modes(a.Length > 1 ? int.Parse(a[1]) : 40);
                 if (c == "icon") { Logo.SaveIcon(a[1]); return 0; }
                 if (c == "child") // is the setting inherited by child processes?
@@ -1010,7 +1115,7 @@ namespace BladeBoss
                         Console.WriteLine(a[1] + ": " + BitConverter.ToString(l.Read(Convert.ToInt32(a[1], 16), x), 0, 12));
                         return 0;
                     }
-                    else if (c != "status") { Console.WriteLine("status | set quiet|auto|work|game [boost] | raw perf [cpu gpu] | burn seconds | modes [seconds] | selftest"); return 2; }
+                    else if (c != "status") { Console.WriteLine("status | set quiet|auto|work|game [boost] | raw perf [cpu gpu] | burn seconds | modes [seconds] | load seconds | selftest"); return 2; }
                     Console.WriteLine(l.Describe() + " overlay=" + Power.Overlay() + " mains=" + Power.OnMains);
                 }
                 return 0;
@@ -1192,6 +1297,7 @@ namespace BladeBoss
             for (int i = 0; i < 50; i++) b.Step(90, 2, false);
             Check("never boosts on battery", !b.On);
             Check("only game starts with the fans and the graphics card at full", Profile.Fans(Profile.Fans("")) == "0001" && Profile.DefaultGpu(Mode.Game) == 2 && Profile.DefaultGpu(Mode.Quiet) + Profile.DefaultGpu(Mode.Auto) + Profile.DefaultGpu(Mode.Work) == 0);
+            Check("the test scores: a graphics card that was not loaded is not a zero", GameLoad.GpuScore(-1) == -1 && GameLoad.GpuScore(300) == 6000 && GameLoad.CpuScore(6854) == 6850);
             Check("each mode keeps its own fan choice", Profile.Fans(Profile.Fans("1010")) == "1010" && Profile.Fans(Profile.Fans("0000")) == "0000");
             Check("the fan choice of version 1.0.0 is understood", Profile.Fans(Profile.Fans("max")) == "1111" && Profile.Fans(Profile.Fans("auto")) == "0001");
             Profile q = Profile.Of(Mode.Auto, false, 0, 0);

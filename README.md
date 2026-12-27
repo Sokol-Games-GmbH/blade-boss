@@ -116,10 +116,15 @@ In our tests Auto took 59-71 W, Work 63-105 W and Game 80-121 W. The first secon
 - You can change the fans and the GPU power level by hand in any mode, and each mode remembers your choice.
 - The window shows load, temperature, watts and clocks of the CPU and the GPU, and the fan speed. The graph keeps the load and
   the fan speed of the last 10 minutes with the peak temperatures under it, so you can run a benchmark and look at the result afterwards.
+- A test is built in. Press TEST above the graph, and for three minutes the app loads the laptop like a game: the graphics card all
+  the time, the processor in bursts. Then it shows the hottest temperatures and how much work the processor and the graphics card
+  did with what you have set, next to your two previous runs. Change the mode or the graphics level, run it again and compare.
 - If something needs attention, a short message appears in the window: the laptop is hot, it runs on battery, or another program
   changes the mode.
 - Work goes back to Auto after about 10 calm minutes. It also gives compilers normal priority.
 - English and Russian. It follows the Windows language, or you can choose in the tray menu.
+
+<img src="assets/test.png" width="420" alt="Test result: temperatures and scores of the CPU and the GPU for two setups">
 
 Why the clock caps: without them one busy core on our test CPU jumps to 5.3 GHz, takes up to 79 W and hits 96 °C with almost no
 work done. The price is single-core speed. Compared with 5.3 GHz it is about 19% lower in Game and 28% lower in Auto.

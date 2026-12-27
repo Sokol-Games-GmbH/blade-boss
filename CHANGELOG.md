@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.0
+
+- A test in the window. TEST above the graph loads the laptop like a game for three minutes, then shows the temperatures and the work done by the processor and the graphics card, next to your previous runs
+- For developers: `blade-cli load` runs the same load alone
+
 ## 1.1.3
 
 - Fan speed on the graph is a dotted line, and calm fans lie low: 2500 rpm is the lowest grid line, 5000 rpm is the top

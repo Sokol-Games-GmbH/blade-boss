@@ -73,6 +73,33 @@ numbers in the window and then returns to your mode. 25 s for each load, average
 
 The app limits the clocks, so the watts depend on the work. In Work a heavy build can take 110 W, about what the controller allows for this step.
 
+## The test in the window
+
+TEST above the graph starts the same exe as a second process, `BladeBoss.exe --load 180`, with normal priority. If the graphics driver fails,
+only that process ends and the fan control keeps running. The load:
+
+- the graphics card runs an OpenCL kernel without pauses (`OpenCL.dll` comes with the graphics driver). The NVIDIA or AMD card is chosen, not
+  the graphics inside the processor;
+- a quarter of the processor threads work all the time, and as many more work in bursts, 4 s on and 4 s off.
+
+The window keeps the hottest CPU and GPU temperature of the run. The scores are the work done per second: processor blocks, and graphics passes
+times 20, so that both numbers are of a similar size. They are only good for comparing your own runs. A temperature turns red at 98 °C for the
+CPU and at 87 °C for the GPU. Changing the mode, the graphics level or the fans stops the test, and so does unplugging. The full line with watts
+and fan speed goes to `blade-boss.log`. If the graphics card cannot be loaded, the test runs on the processor alone and says so.
+
+Three minutes on our Blade 16, four runs in Auto and two in Game:
+
+| Setup | CPU | CPU score | GPU | GPU score |
+|---|---|---|---|---|
+| Auto, graphics Low, automatic fans | 89-92 °C, 55-58 W | 6490-7190 | 75-78 °C, 107-111 W | 5120-5820 |
+| Game, graphics High, full fans | 88-98 °C, 37-46 W | 5130-5300 | 84-85 °C, 161-168 W | 6760-7260 |
+
+With a busy graphics card the controller shares the power between the two. Game with High gave the card about a quarter more work and took
+about a quarter from the processor. The same setup differs by up to 10% from run to run, and a run on a warm laptop is hotter: the second
+Game run started 25 s after another test and touched 98 °C.
+
+`blade-cli load 60` runs the same load alone. A build with `-define:QUICK` makes the test 20 s long.
+
 ## The laptop's own modes and Synapse
 
 The power limits live in the laptop's controller. Synapse picks a controller mode, Blade Boss picks the same modes and adds clock caps,
@@ -224,6 +251,6 @@ If the global "Power management mode" of the driver is "Prefer maximum performan
 - `src/Window.cs`: window and tray. Texts are pairs `L.T("en", "ru")`.
 - `build.sh` uses the .NET Framework compiler from Windows, so the code is C# 5. `tools/release.sh` prepares the exe
   for a release.
-- `bin/blade-cli.exe`: `status`, `set quiet|auto|work|game`, `limits`, `burn`, `modes`, `selftest`, `version`.
+- `bin/blade-cli.exe`: `status`, `set quiet|auto|work|game`, `limits`, `burn`, `modes`, `load`, `selftest`, `version`.
 - Checks: `blade-cli selftest`, `tools/stress.sh`, `tools/levels.sh`, `tools/limits.sh`, `tools/caps.sh`, `tools/cooling-test.sh`.
   Close the tray app before the scripts in `tools/`.
