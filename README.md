@@ -118,8 +118,7 @@ In our tests Auto took 59-71 W, Work 63-105 W and Game 80-121 W. The first secon
   the fan speed of the last 10 minutes with the peak temperatures and watts under it, so you can run a benchmark and look at the result afterwards.
 - A test is built in. Press TEST above the graph, and for five minutes the app plays a fixed scenario of frames, like an active
   game that wants 144 frames a second. Every frame is the same work for the processor and the graphics card, heavier and lighter
-  scenes go in three laps. Then the app shows the hottest temperatures, the average FPS and the 1% low, which is the frame rate in
-  the worst moments, with what you have set. Your two previous runs stay under it in grey. Change the mode or the graphics level,
+  scenes go in three laps. Then the app shows the hottest temperatures, the average FPS and the FPS in the worst moments ("FPS ↓"), with what you have set. Your two previous runs stay under it in grey. Change the mode or the graphics level,
   run it again and compare. Nothing is drawn, it is a calculation, so a real game will give other numbers.
 - If something needs attention, a short message appears in the window: the laptop is hot, it runs on battery, or another program
   changes the mode.

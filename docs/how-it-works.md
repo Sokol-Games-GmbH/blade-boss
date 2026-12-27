@@ -92,7 +92,7 @@ The scenario is fixed too, three equal laps of four scenes (`GameLoad.Scene`): a
 work with a full pass for the card, then all of them with half a pass. On the graph the card stays high and dips at the end of each lap,
 the processor climbs within each lap.
 
-The window shows the hottest CPU and GPU temperature of the run, the average FPS and the 1% low: the frame rate of the slowest 1% of the
+The window shows the hottest CPU and GPU temperature of the run, the average FPS and, under "FPS ↓", the 1% low: the frame rate of the slowest 1% of the
 frames. A temperature turns red at 98 °C for the CPU and at 87 °C for the GPU. Changing the mode, the graphics level or the fans stops the
 test, and so does unplugging. The full line with watts, fan speed and the number of late frames goes to `blade-boss.log`. If the graphics
 card cannot be loaded, the test runs on the processor alone and says so.

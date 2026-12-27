@@ -309,7 +309,7 @@ namespace BladeBoss
             Say(g, L.T("Test result", "Результат теста"), 14, false, Dim, new RectangleF(r.X + 14, r.Y + 8, 160, 20), StringAlignment.Near);
             Quiet(g, back, 14, L.T("GRAPH", "ГРАФИК")); Quiet(g, test, 13, L.T("TEST", "ТЕСТ"));
             int[] x = { 14, 146, 204, 258, 302 }, w = { 128, 50, 50, 46, 56 };
-            string[] head = { L.T("Setup", "Режим"), L.T("CPU", "Проц."), L.T("GPU", "Видео"), "FPS", L.T("1% low", "1% мин") };
+            string[] head = { L.T("Setup", "Режим"), L.T("CPU", "Проц."), L.T("GPU", "Видео"), "FPS", "FPS ↓" }; // the average and the 1% low
             for (int c = 0; c < 5; c++) Say(g, head[c], 14, false, Dim, new RectangleF(r.X + x[c], r.Y + 36, w[c], 20), c == 0 ? StringAlignment.Near : StringAlignment.Far);
             for (int i = 0; i < v.Results.Count; i++)
             {
