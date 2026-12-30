@@ -257,10 +257,14 @@ If the global "Power management mode" of the driver is "Prefer maximum performan
 
 ## Window and updates
 
-- The window is drawn by hand in units of 420 x 686 and scaled to the screen it is on (`Panel.Rescale`), so it stays sharp when it moves
+- The window is drawn by hand in units of 420 x 732 and scaled to the screen it is on (`Panel.Rescale`), so it stays sharp when it moves
   between screens. On a low screen it shrinks to fit. No text is smaller than 14 units.
 - The line above "Start with Windows" stays empty until something needs attention: heat, battery, an error.
 - "avg" next to the CPU watts in the window is the usual power under a full load, the same number as in README. It is not a limit, see below.
+- The memory of the graphics card: the clock comes from NVML. NVML gives no memory temperature for laptop cards, so it comes from `nvapi64.dll`
+  (call `0x65FE3AAD`, not documented by NVIDIA; number and sensor places as in [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor)).
+  Sensor 9 on RTX 30, 7 on RTX 40, 2 on RTX 50; older cards show only the clock. It turns red at 100 °C, the fans don't react to it.
+  Its name is grey: blue on the graph is the card itself.
 - `Updates` reads `releases/latest` of this repository 20 s after the start and once a day. Drafts and pre-releases are not
   offered. A tag must look like `v1.2.3`.
 - Settings and the log are in `%LOCALAPPDATA%\BladeBoss`. If `mode.txt` lies next to the exe, that folder is used instead.

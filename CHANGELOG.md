@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.0
+
+- The window shows the memory of the graphics card: its clock right now, its highest clock and its temperature. The temperature needs an RTX 30, 40 or 50 card and is checked on an RTX 4090 only
+
 ## 1.2.0
 
 - A test in the window. TEST above the graph plays a fixed five-minute scenario of frames, like an active game that wants 240 frames a second. Then it shows the temperatures, the average FPS and the FPS in the worst moments, next to your previous runs
