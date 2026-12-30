@@ -344,6 +344,22 @@ namespace BladeBoss
         [DllImport("user32.dll")] public static extern bool DestroyIcon(IntPtr h);
     }
 
+    // Main memory: how much is in use, the same number as in Task Manager, and how much is installed.
+    static class Ram
+    {
+        [StructLayout(LayoutKind.Sequential)]
+        struct Status { public int Size, Load; public ulong Total, Free, PageTotal, PageFree, VirtualTotal, VirtualFree, Extended; }
+        [DllImport("kernel32.dll")] static extern bool GlobalMemoryStatusEx(ref Status s);
+        [DllImport("kernel32.dll")] static extern bool GetPhysicallyInstalledSystemMemory(out long kb); // Windows can use a little less
+
+        public static void Read(out int percent, out double used, out double total) // GB, -1: no reading
+        {
+            Status s = new Status(); s.Size = Marshal.SizeOf(s); long kb;
+            bool ok = GlobalMemoryStatusEx(ref s);
+            percent = ok ? s.Load : -1; used = ok ? (s.Total - s.Free) / 1073741824.0 : -1; total = !ok ? -1 : GetPhysicallyInstalledSystemMemory(out kb) ? kb / 1048576.0 : s.Total / 1073741824.0;
+        }
+    }
+
     // Temperature of the graphics memory. NVML does not give it for laptop cards, NVAPI does, also without admin rights.
     // The call is not in NVIDIA's documents; its number and the places of the sensors are the ones LibreHardwareMonitor uses.
     sealed class GpuMemory
@@ -1466,6 +1482,8 @@ namespace BladeBoss
             for (int i = 0; i < 500; i++) left |= h.Step(false, i % 10 == 0 ? 90 : 10, 2);
             Check("rare spikes do not hold it", left);
             Check("the memory sensor has another place in every generation", GpuMemory.Place("RTX 4090") == 7 && GpuMemory.Place("RTX 3070 Ti") == 9 && GpuMemory.Place("RTX 5090") == 2 && GpuMemory.Place("RTX 2080 Super") < 0 && GpuMemory.Place("") < 0);
+            int ramPercent; double ramUsed, ramTotal; Ram.Read(out ramPercent, out ramUsed, out ramTotal);
+            Check("main memory: used, total and percent agree", ramTotal > 1 && ramUsed > 0 && ramUsed < ramTotal && Math.Abs(ramUsed / ramTotal * 100 - ramPercent) < 10);
             Check("1.10.0 is newer than 1.9.0", Updates.Newer("1.10.0", "1.9.0"));
             Check("the same, an older and a broken version are not updates", !Updates.Newer("1.0.0", "1.0.0") && !Updates.Newer("0.9.9", "1.0.0") && !Updates.Newer("", "1.0.0"));
             Check("the release answer is read", Updates.Parse("{\"url\":\"x\",\"tag_name\": \"v1.2.3\",\"body\":\"\\\"tag_name\\\":\\\"v9.9.9\\\"\"}") == "1.2.3" && Updates.Parse("<html>") == "");

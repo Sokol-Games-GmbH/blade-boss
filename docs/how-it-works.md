@@ -264,7 +264,8 @@ If the global "Power management mode" of the driver is "Prefer maximum performan
 - The memory of the graphics card: the clock comes from NVML. NVML gives no memory temperature for laptop cards, so it comes from `nvapi64.dll`
   (call `0x65FE3AAD`, not documented by NVIDIA; number and sensor places as in [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor)).
   Sensor 9 on RTX 30, 7 on RTX 40, 2 on RTX 50; older cards show only the clock. It turns red at 100 °C, the fans don't react to it.
-  Its name is grey: blue on the graph is the card itself.
+- Main memory comes from `GlobalMemoryStatusEx`. It has no temperature and no watts in the window: on the Blade 16 neither the laptop controller
+  nor Windows gives them without a driver.
 - `Updates` reads `releases/latest` of this repository 20 s after the start and once a day. Drafts and pre-releases are not
   offered. A tag must look like `v1.2.3`.
 - Settings and the log are in `%LOCALAPPDATA%\BladeBoss`. If `mode.txt` lies next to the exe, that folder is used instead.

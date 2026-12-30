@@ -2,7 +2,7 @@
 
 ## 1.3.0
 
-- The window shows the memory of the graphics card: its clock right now, its highest clock and its temperature. The temperature needs an RTX 30, 40 or 50 card and is checked on an RTX 4090 only
+- The window shows memory. Graphics: the clock of its memory right now, the highest clock and the temperature. Processor: how much of the main memory is in use. The temperature needs an RTX 30, 40 or 50 card and is checked on an RTX 4090 only
 
 ## 1.2.0
 

@@ -23,6 +23,7 @@ namespace BladeBoss
         public byte GpuLevel;
         public int Load, Temp = -1; public double Watts = -1, Ghz = -1, MaxWatts = -1, MaxGhz = -1;
         public int GpuLoad = -1, GpuTemp = -1; public double GpuWatts = -1, GpuGhz = -1, GpuMaxWatts = -1, GpuMaxGhz = -1;
+        public int RamPercent = -1; public double RamGb = -1, RamMaxGb = -1; // main memory
         public int MemoryTemp = -1, MemoryMhz = -1, MemoryMaxMhz = -1; // of the graphics card
         public int Fan1 = -1, Fan2 = -1;
         public int TestLeft = -1; // seconds, -1: no test is running
@@ -201,7 +202,10 @@ namespace BladeBoss
 
             Meter(g, M, L.T("PROCESSOR", "ПРОЦЕССОР"), Green, v.Load, v.Temp, v.Watts, v.MaxWatts, v.Ghz, v.MaxGhz);
             Meter(g, Second, L.T("GRAPHICS", "ВИДЕОКАРТА"), Blue, v.GpuLoad, v.GpuTemp, v.GpuWatts, v.GpuMaxWatts, v.GpuGhz, v.GpuMaxGhz);
-            Memory(g, new Rectangle(M, 236, Inner, 34));
+            Memory(g, M, v.RamPercent < 0 ? "—" : v.RamPercent + "%", Color.White, v.RamGb, "0", L.T("GB", "ГБ"), L.T("of ", "из "), v.RamMaxGb);
+            bool big = v.MemoryMaxMhz > 9999; double per = big ? 1000 : 1; // five digits do not fit next to "max"
+            Memory(g, Second, v.MemoryTemp < 0 ? "—" : v.MemoryTemp + "°C", v.MemoryTemp >= MemoryHot ? Red : Color.White,
+                v.MemoryMhz / per, big ? "0.0" : "0", big ? L.T("GHz", "ГГц") : L.T("MHz", "МГц"), L.T("max ", "до "), v.MemoryMaxMhz / per);
             if (Results) Result(g, new Rectangle(M, 282, Inner, 150)); else Graph(g, new Rectangle(M, 282, Inner, 150));
 
             string[] names = { L.T("QUIET", "ТИХО"), L.T("AUTO", "АВТО"), L.T("WORK", "РАБОТА"), L.T("GAME", "ИГРА") };
@@ -226,27 +230,25 @@ namespace BladeBoss
 
         void Meter(Graphics g, int x, string name, Color c, int percent, int temp, double watts, double maxWatts, double ghz, double maxGhz)
         {
-            Rectangle r = new Rectangle(x, 76, Col, 148);
+            Rectangle r = new Rectangle(x, 76, Col, 194);
             Fill(g, Card, r); Frame(g, Edge, r);
             Say(g, name, 14, true, c, new RectangleF(x + 14, 85, Col - 28, 20), StringAlignment.Near);
             Say(g, percent < 0 ? "—" : percent + "%", 33, true, Color.White, new RectangleF(x + 14, 106, 88, 44), StringAlignment.Near);
             if (temp > 0) Say(g, temp + "°C", 21, true, temp >= 90 ? Red : Color.White, new RectangleF(x + 102, 110, Col - 116, 40), StringAlignment.Far);
-            Row(g, x, 158, watts, "0", L.T("W", "Вт"), L.T("avg ", "сред. "), maxWatts); // usual power under load, not a limit
-            Row(g, x, 183, ghz, "0.0", L.T("GHz", "ГГц"), L.T("max ", "до "), maxGhz);
+            Row(g, x, 152, watts, "0", L.T("W", "Вт"), L.T("avg ", "сред. "), maxWatts); // usual power under load, not a limit
+            Row(g, x, 175, ghz, "0.0", L.T("GHz", "ГГц"), L.T("max ", "до "), maxGhz);
             Fill(g, Edge, new RectangleF(x, r.Bottom - 5, Col, 5));
             if (percent > 0) Fill(g, c, new RectangleF(x, r.Bottom - 5, Col * Math.Min(percent, 100) / 100f, 5));
         }
 
-        // The memory of the graphics card heats up apart from its core, also when the card has nothing to do.
-        // Its name is grey: blue in the graph right below is the card itself, not the memory.
-        void Memory(Graphics g, Rectangle r)
+        // The lower part of a card is memory: the main one under the processor, the graphics one under the graphics card.
+        // The graphics memory heats up apart from the card, also when the card has nothing to do.
+        void Memory(Graphics g, int x, string state, Color ink, double now, string format, string unit, string word, double max)
         {
-            Fill(g, Card, r); Frame(g, Edge, r);
-            Say(g, L.T("GPU MEMORY", "ВИДЕОПАМЯТЬ"), 14, true, Dim, new RectangleF(r.X + 14, r.Y, 116, r.Height), StringAlignment.Near);
-            Say(g, v.MemoryMhz < 0 ? "—" : v.MemoryMhz.ToString(), 17, true, Color.White, new RectangleF(r.X + 128, r.Y, 44, r.Height), StringAlignment.Far);
-            if (v.MemoryMhz >= 0) Say(g, L.T("MHz", "МГц"), 15, false, Dim, new RectangleF(r.X + 178, r.Y, 34, r.Height), StringAlignment.Near);
-            if (v.MemoryMaxMhz > 0) Say(g, L.T("max ", "до ") + v.MemoryMaxMhz, 15, false, Dim, new RectangleF(r.X + 214, r.Y, 70, r.Height), StringAlignment.Far);
-            if (v.MemoryTemp > 0) Say(g, v.MemoryTemp + "°C", 17, true, v.MemoryTemp >= MemoryHot ? Red : Color.White, new RectangleF(r.Right - 74, r.Y, 60, r.Height), StringAlignment.Far);
+            Fill(g, Edge, new RectangleF(x + 14, 204, Col - 28, 1));
+            Say(g, L.T("Memory", "Память"), 15, false, Dim, new RectangleF(x + 14, 211, 80, 22), StringAlignment.Near);
+            Say(g, state, 17, true, ink, new RectangleF(x + 90, 211, Col - 104, 22), StringAlignment.Far);
+            Row(g, x, 234, now, format, unit, word, max);
         }
 
         // Three fixed columns: number, unit, usual value or limit. Only the digits change, nothing moves.
@@ -254,8 +256,8 @@ namespace BladeBoss
         {
             if (now < 0) return;
             IFormatProvider f = System.Globalization.CultureInfo.GetCultureInfo(L.Ru ? "ru-RU" : "en-US");
-            Say(g, now.ToString(format, f), 17, true, Color.White, new RectangleF(x + 14, y, 32, 22), StringAlignment.Near);
-            Say(g, unit, 15, false, Dim, new RectangleF(x + 47, y, 32, 22), StringAlignment.Near);
+            Say(g, now.ToString(format, f), 17, true, Color.White, new RectangleF(x + 14, y, 44, 22), StringAlignment.Near);
+            Say(g, unit, 15, false, Dim, new RectangleF(x + 58, y, 32, 22), StringAlignment.Near);
             if (max > 0) Say(g, word + max.ToString(format, f), 15, false, Dim, new RectangleF(x + 90, y, Col - 104, 22), StringAlignment.Far);
         }
 
@@ -808,6 +810,7 @@ namespace BladeBoss
             if (!panel.Visible) return;
             view.AutoStart = AutostartOn();
             if (speed != null) try { view.Ghz = speed.NextValue() * baseGhz / 100; } catch (Exception) { view.Ghz = -1; }
+            Ram.Read(out view.RamPercent, out view.RamGb, out view.RamMaxGb);
             int cap = measured ? 0 : Profile.Of(mode, false, 0, 0).CapP;
             view.MaxGhz = !mains ? -1 : measured ? Profile.Ghz(mode) : cap > 0 ? cap / 1000.0 : -1;
             view.MaxWatts = !mains || !measured ? -1 : Profile.Watts(mode); // usual power under a full load, not a limit: it depends on the task
