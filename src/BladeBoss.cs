@@ -24,7 +24,7 @@ using Microsoft.Win32.SafeHandles;
 namespace BladeBoss
 {
     // The only place with the version number: window, exe properties, `blade-cli version`, tools/release.sh.
-    static class App { public const string Version = "1.2.0"; }
+    static class App { public const string Version = "1.3.0"; }
 
     // Interface language: Russian on a Russian Windows, English everywhere else, or the choice from the tray menu.
     static class L
@@ -342,6 +342,87 @@ namespace BladeBoss
             using (System.Drawing.Graphics g = System.Drawing.Graphics.FromHwnd(IntPtr.Zero)) return g.DpiX / 96f;
         }
         [DllImport("user32.dll")] public static extern bool DestroyIcon(IntPtr h);
+    }
+
+    // Temperature of the drives. Windows tells it without admin rights, the drive is opened without any access to its data.
+    static class Drives
+    {
+        [DllImport("kernel32.dll")] static extern bool DeviceIoControl(SafeFileHandle h, uint code, int[] question, int questionSize, byte[] answer, int answerSize, out int got, IntPtr overlapped);
+        const uint Query = 0x2D1400; const int Temperature = 52; // IOCTL_STORAGE_QUERY_PROPERTY, StorageDeviceTemperatureProperty
+
+        public static int[][] Read() // {degrees C, the drive's own limit or -1}, in the order of Windows
+        {
+            List<int[]> all = new List<int[]>();
+            for (int i = 0; i < 8; i++)
+                using (SafeFileHandle h = Native.CreateFile(@"\\.\PhysicalDrive" + i, 0, 3, IntPtr.Zero, 3, 0, IntPtr.Zero))
+                {
+                    byte[] b = new byte[512]; int got;
+                    if (h.IsInvalid || !DeviceIoControl(h, Query, new int[] { Temperature, 0, 0 }, 12, b, b.Length, out got, IntPtr.Zero)) continue;
+                    int[] one = Parse(b, got);
+                    if (one != null) all.Add(one);
+                }
+            return all.ToArray();
+        }
+
+        public static int[] Parse(byte[] b, int size) // the limit is at 10, the number of sensors at 12, the first sensor at 24
+        {
+            if (size < 40 || BitConverter.ToUInt16(b, 12) == 0) return null;
+            int now = BitConverter.ToInt16(b, 26), limit = BitConverter.ToInt16(b, 10);
+            return now <= 0 || now > 150 ? null : new int[] { now, limit > 0 && limit < 150 ? limit : -1 };
+        }
+    }
+
+    // Temperature of the graphics memory. NVML does not give it for laptop cards, NVAPI does, also without admin rights.
+    // The call is not in NVIDIA's documents; its number and the places of the sensors are the ones LibreHardwareMonitor uses.
+    sealed class GpuMemory
+    {
+        [DllImport("nvapi64.dll", CallingConvention = CallingConvention.Cdecl)] static extern IntPtr nvapi_QueryInterface(uint id);
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate int Start();
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate int Cards([Out] IntPtr[] cards, out int count);
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate int Sensors(IntPtr card, [In, Out] int[] data);
+        const int Size = 168, First = 10; // bytes in the block; the temperatures start after the version, the mask and 8 reserved numbers
+
+        readonly int place; readonly uint mask; readonly IntPtr card; readonly Sensors sensors;
+
+        public static int Place(string name) { return name.StartsWith("RTX 50") ? 2 : name.StartsWith("RTX 40") ? 7 : name.StartsWith("RTX 30") ? 9 : -1; } // older cards have no such sensor
+
+        static T Call<T>(uint id) where T : class
+        {
+            IntPtr p = nvapi_QueryInterface(id);
+            return p == IntPtr.Zero ? null : Marshal.GetDelegateForFunctionPointer(p, typeof(T)) as T;
+        }
+
+        public GpuMemory(string name)
+        {
+            place = Place(name);
+            if (place < 0) return;
+            try
+            {
+                Start start = Call<Start>(0x0150E828); Cards cards = Call<Cards>(0xE5AC921F); Sensors s = Call<Sensors>(0x65FE3AAD);
+                IntPtr[] found = new IntPtr[64]; int count;
+                if (start == null || cards == null || s == null || start() != 0 || cards(found, out count) != 0 || count < 1) return;
+                card = found[0];
+                int bits = 0; while (bits < 31 && Ask(s, 1u << bits) != null) bits++; // the driver refuses a mask with sensors the card does not have
+                mask = (1u << bits) - 1;
+                if (bits > place) sensors = s;
+            }
+            catch (Exception) { }
+        }
+
+        int[] Ask(Sensors s, uint which)
+        {
+            int[] data = new int[Size / 4];
+            data[0] = Size | 2 << 16; data[1] = (int)which;
+            return s(card, data) == 0 ? data : null;
+        }
+
+        public int Temp() // degrees C, -1: no reading
+        {
+            if (sensors == null) return -1;
+            int[] data = Ask(sensors, mask);
+            int t = data == null ? -1 : (int)Math.Round(data[First + place] / 256.0);
+            return t > 0 && t < 150 ? t : -1;
+        }
     }
 
     // One request = one 90-byte feature report (plus report id) and its answer.
@@ -1412,6 +1493,13 @@ namespace BladeBoss
             Check("a running build restarts the countdown", !left);
             for (int i = 0; i < 500; i++) left |= h.Step(false, i % 10 == 0 ? 90 : 10, 2);
             Check("rare spikes do not hold it", left);
+            Check("the memory sensor has another place in every generation", GpuMemory.Place("RTX 4090") == 7 && GpuMemory.Place("RTX 3070 Ti") == 9 && GpuMemory.Place("RTX 5090") == 2 && GpuMemory.Place("RTX 2080 Super") < 0 && GpuMemory.Place("") < 0);
+            byte[] drive = new byte[40]; drive[10] = 82; drive[12] = 1; drive[26] = 56;
+            Check("a drive tells its temperature and its limit", Drives.Parse(drive, 40)[0] == 56 && Drives.Parse(drive, 40)[1] == 82 && Drives.Parse(drive, 24) == null && Drives.Parse(new byte[40], 40) == null);
+            Check("a memory stick: quarters of a degree, frost and no answer", Board.Stick(0x3C0) == 60 && Board.Stick(0x3A4) == 58 && Board.Stick(0x1FF0) < 0 && Board.Stick(-1) < 0);
+            Check("the chipset: both kinds, only valid numbers", Board.Chipset(0x80000231, 2) == 49 && Board.Chipset(0x31, 2) < 0 && Board.Chipset(244, 1) == 72 && Board.Chipset(0x3FF, 2) < 0);
+            int[] cells = new int[16]; cells[0] = 1000; cells[1] = 72; cells[2] = 2; cells[3] = 60; cells[4] = 58; int[] seen = Board.Parse(cells, 3000);
+            Check("sensors: chipset and sticks arrive, old numbers don't", seen.Length == 3 && seen[0] == 72 && seen[2] == 58 && Board.Parse(cells, 60000) == null && Board.Parse(cells, 0) == null);
             Check("1.10.0 is newer than 1.9.0", Updates.Newer("1.10.0", "1.9.0"));
             Check("the same, an older and a broken version are not updates", !Updates.Newer("1.0.0", "1.0.0") && !Updates.Newer("0.9.9", "1.0.0") && !Updates.Newer("", "1.0.0"));
             Check("the release answer is read", Updates.Parse("{\"url\":\"x\",\"tag_name\": \"v1.2.3\",\"body\":\"\\\"tag_name\\\":\\\"v9.9.9\\\"\"}") == "1.2.3" && Updates.Parse("<html>") == "");

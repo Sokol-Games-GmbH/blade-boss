@@ -2,8 +2,8 @@
 
 # Blade Boss
 
-A free utility for everyone who owns a Razer Blade laptop. It keeps the laptop from overheating in games and makes it much quieter
-the rest of the time.
+A free control center for your Razer Blade: temperatures, power and fans in one small window. It keeps the laptop from overheating
+in games and makes it much quieter the rest of the time.
 
 [<img src="assets/download.png" width="380" alt="Download BladeBoss.exe for Windows">](https://github.com/Sokol-Games-GmbH/blade-boss/releases/latest/download/BladeBoss.exe)
 
@@ -15,10 +15,19 @@ Synapse sets a mode, but as far as I could find, it doesn't lower the power afte
 itself drops its clocks. That spoils the game: the FPS jumps and the picture stutters. You notice it most in games that need
 concentration, like Counter-Strike.
 
-So you end up tuning clocks by hand and keeping a second program running, for example ThrottleStop for undervolting. It works, but
-it's a hassle.
+The processor isn't the only hot part. On my Blade 16 in Quiet mode, with the graphics card at 7%, the chipset is at 77 °C, as hot as
+the processor, and the graphics memory is at 80 °C, 15 degrees hotter than the graphics card itself. With laptops this hot you want to
+see the temperature of every part in one place, and to do something about it right there.
 
-Blade Boss works differently. It limits the clocks from the start and watches the CPU and GPU temperature all the time. If the
+Usually that takes three programs: Synapse for the modes, ThrottleStop for the clocks and the voltage, and HWMonitor or something
+like it for the sensors. It works, but it's a hassle.
+
+Blade Boss is one program instead, made only for the Razer Blade. The window shows the processor, the graphics card, its memory and
+the drives, or the memory sticks and the chipset if you turn them on. Right below you choose the mode, the graphics power and the fans.
+The fans speed up by themselves when the processor or the graphics card gets hot. For heat, power and noise it replaces Synapse,
+ThrottleStop and the sensor programs.
+
+It also works differently. It limits the clocks from the start and watches the CPU and GPU temperature all the time. If the
 processor still gets too hot, it lowers the clocks a little without waiting for the throttling. In my games that means a smooth,
 even FPS for a small loss of peak power.
 
@@ -31,7 +40,17 @@ I made this program and put it here for free. If you need it, give it a try and
 Good luck, everyone!<br>
 Sokol Games
 
-<img src="assets/window.png" width="420" alt="Blade Boss window: CPU and GPU load, temperature, watts and clocks, a graph, four modes, GPU level and fans">
+<img src="assets/window.png" width="420" alt="Blade Boss window: CPU and GPU load, temperature, watts and clocks, temperatures of the memory and the chipset, a graph, four modes, GPU level and fans">
+
+## One window instead of three programs
+
+| What you need | Usually | In Blade Boss |
+|---|---|---|
+| Modes and fans | Razer Synapse | four modes, the graphics level, automatic fans or full speed with one button |
+| Clock limits against the heat | ThrottleStop | built into every mode, nothing to tune |
+| Temperatures | HWMonitor or another sensor program | processor, graphics card, graphics memory and drives; memory sticks and chipset with an [optional driver](docs/how-it-works.md#memory-sticks-and-chipset-optional) |
+
+Undervolting, keyboard lighting and macros are not here, see [known limits](#known-limits).
 
 ## How it differs from Razer Synapse
 
@@ -91,6 +110,11 @@ We are releasing it for free, just for the community, for enthusiasts like us wh
 2. Close Razer Synapse and ThrottleStop if you use them, and turn off their autostart. After ThrottleStop, restart the laptop.
 3. Double-click `BladeBoss.exe`. A green fan appears next to the clock, click it to open the window.
 4. Turn on "Start with Windows", and the program will start by itself.
+5. Want to see the memory sticks and the chipset too? This part is optional and needs a driver. Download "Source code (zip)" from the
+   [latest release](https://github.com/Sokol-Games-GmbH/blade-boss/releases/latest), unpack it, open PowerShell in that folder and run
+   `powershell -ExecutionPolicy Bypass -File tools\sensors.ps1 install`. Windows asks for admin rights once. It reads DDR5 sticks and
+   Intel chipsets, and we have checked it only on our Blade 16.
+   [What it adds and how to remove it](docs/how-it-works.md#memory-sticks-and-chipset-optional).
 
 If Windows says "Windows protected your PC", press "More info", then "Run anyway". The exe isn't signed.
 
@@ -120,7 +144,9 @@ In our tests Auto took 59-71 W, Work 63-105 W and Game 80-121 W. The first secon
   Game keeps its clock longer and gives way only at 98 °C.
 - Game switches the graphics to High and the fans to full speed by itself. The other modes start with Low and automatic fans.
 - You can change the fans and the GPU power level by hand in any mode, and each mode remembers your choice.
-- The window shows load, temperature, watts and clocks of the CPU and the GPU, and the fan speed. The graph keeps the load and
+- The window shows load, temperature, watts and clocks of the CPU and the GPU, and the fan speed.
+  Under the GPU is its memory, which can be hotter than the GPU itself, even at rest. Under the CPU are the drives. With an optional driver
+  the memory sticks and the chipset take their place, see [how it works](docs/how-it-works.md#memory-sticks-and-chipset-optional). The graph keeps the load and
   the fan speed of the last 10 minutes with the peak temperatures and watts under it, so you can run a benchmark and look at the result afterwards.
 - A test is built in. Press TEST above the graph, and for five minutes the app plays a fixed scenario of frames, like an active
   game that wants 240 frames a second, more than our Blade 16 gives, so the FPS shows what the laptop can do. Every frame is the same work for the processor and the graphics card, heavier and lighter

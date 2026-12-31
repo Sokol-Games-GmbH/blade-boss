@@ -257,18 +257,42 @@ If the global "Power management mode" of the driver is "Prefer maximum performan
 
 ## Window and updates
 
-- The window is drawn by hand in units of 420 x 686 and scaled to the screen it is on (`Panel.Rescale`), so it stays sharp when it moves
+- The window is drawn by hand in units of 420 x 756 and scaled to the screen it is on (`Panel.Rescale`), so it stays sharp when it moves
   between screens. On a low screen it shrinks to fit. No text is smaller than 14 units.
 - The line above "Start with Windows" stays empty until something needs attention: heat, battery, an error.
 - "avg" next to the CPU watts in the window is the usual power under a full load, the same number as in README. It is not a limit, see below.
+- The memory of the graphics card: the clock comes from NVML. NVML gives no memory temperature for laptop cards, so it comes from `nvapi64.dll`
+  (call `0x65FE3AAD`, not documented by NVIDIA; number and sensor places as in [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor)).
+  Sensor 9 on RTX 30, 7 on RTX 40, 2 on RTX 50; older cards show only the clock. It turns red at 100 °C, the fans don't react to it.
+- The drives: `IOCTL_STORAGE_QUERY_PROPERTY`, no admin rights, every 10 s and only while the window is open. A drive turns red at its own limit.
 - `Updates` reads `releases/latest` of this repository 20 s after the start and once a day. Drafts and pre-releases are not
   offered. A tag must look like `v1.2.3`.
 - Settings and the log are in `%LOCALAPPDATA%\BladeBoss`. If `mode.txt` lies next to the exe, that folder is used instead.
 - `assets/blade-boss.ico` comes from `blade-cli icon assets/blade-boss.ico`, the tray icon from the same `Logo.Draw`.
 
+## Memory sticks and chipset (optional)
+
+Windows does not give these temperatures to ordinary programs. Download "Source code (zip)" from the
+[latest release](https://github.com/Sokol-Games-GmbH/blade-boss/releases/latest) and unpack it. In that folder
+`powershell -ExecutionPolicy Bypass -File tools\sensors.ps1 install` asks for
+admin rights once and adds three things: the [PawnIO](https://pawnio.eu) driver (open source, signed), the folder `C:\Program Files\Blade Boss`
+and the task "Blade Boss sensors", which starts `blade-sensors.exe` when you sign in. `remove` takes the folder and the task away,
+the driver is removed in Settings, Apps. The script downloads the driver from its own releases and checks the hashes.
+
+- `src/Sensors.cs` is the only code here with admin rights. It reads every 2 s, sets nothing and puts the numbers into shared memory
+  (`src/Board.cs`). The window stays an ordinary program.
+- Memory sticks: a DDR5 stick has a chip with a thermometer (SPD5118) on the SMBus, addresses `0x50`-`0x57`, register `0x31`, a quarter of a degree.
+  Two versions of the PawnIO module `SmbusI801` are installed, one works through memory, the other through ports. The first one that sees a stick is used.
+  HWMonitor and CPU-Z can run at the same time, all wait for the same mutex.
+- Chipset: the PawnIO module `IntelPCHThermal`, Intel only.
+- The sticks turn red at 85 °C, the chipset at 90 °C. The fans don't react to them.
+- When `blade-sensors.exe` does not run, the window shows the drives again after half a minute.
+- Nothing shows up? `blade-sensors.exe probe file.txt`, started as admin, writes down what it sees. `last-problem.txt` in the folder has the last error.
+
 ## Code
 
 - `src/BladeBoss.cs`: laptop, power, logic, command line. The version number is `App.Version` in this file.
+- `src/Sensors.cs`, `src/Board.cs`: the optional part above.
 - `src/Window.cs`: window and tray. Texts are pairs `L.T("en", "ru")`.
 - `build.sh` uses the .NET Framework compiler from Windows, so the code is C# 5. `tools/release.sh` prepares the exe
   for a release.

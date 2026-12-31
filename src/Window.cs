@@ -23,6 +23,8 @@ namespace BladeBoss
         public byte GpuLevel;
         public int Load, Temp = -1; public double Watts = -1, Ghz = -1, MaxWatts = -1, MaxGhz = -1;
         public int GpuLoad = -1, GpuTemp = -1; public double GpuWatts = -1, GpuGhz = -1, GpuMaxWatts = -1, GpuMaxGhz = -1;
+        public int[] Board; public int[][] Drives = new int[0][]; // {chipset, memory stick...} or null, {degrees C, limit} for each drive
+        public int MemoryTemp = -1, MemoryMhz = -1, MemoryMaxMhz = -1; // of the graphics card
         public int Fan1 = -1, Fan2 = -1;
         public int TestLeft = -1; // seconds, -1: no test is running
         public bool ShowResult; public readonly List<TestResult> Results = new List<TestResult>(); // newest first, shown in place of the graph
@@ -36,15 +38,16 @@ namespace BladeBoss
     {
         static readonly Color Back = Color.FromArgb(10, 10, 10), Card = Color.FromArgb(24, 24, 24), Hover = Color.FromArgb(40, 40, 40), Edge = Color.FromArgb(62, 62, 62), Net = Color.FromArgb(34, 34, 34),
             Green = Color.FromArgb(68, 214, 44), Dim = Color.FromArgb(184, 184, 184), Off = Color.FromArgb(105, 105, 105), Red = Color.FromArgb(255, 110, 95), Blue = Color.FromArgb(100, 178, 255);
-        const int W = 420, H = 686, M = 24, Inner = W - 2 * M, Col = 180, Second = M + Col + 12; // two columns; no text smaller than 14 units
+        const int W = 420, H = 756, M = 24, Inner = W - 2 * M, Col = 180, Second = M + Col + 12; // two columns; no text smaller than 14 units
+        const int Low = 234, Step = 25, MemoryHot = 100, SticksHot = 85, ChipsetHot = 90; // Low: the lower part of a card, Step: from row to row. Hot: only the colour, the fans do not listen to it
         float k;
         readonly View v;
         readonly Dictionary<string, Font> fonts = new Dictionary<string, Font>();
-        readonly Rectangle[] modes = { new Rectangle(M, 398, Col, 50), new Rectangle(Second, 398, Col, 50), new Rectangle(M, 458, Col, 50), new Rectangle(Second, 458, Col, 50) };
-        readonly Rectangle[] levels = { new Rectangle(156, 526, 74, 38), new Rectangle(239, 526, 74, 38), new Rectangle(322, 526, 74, 38) };
-        readonly Rectangle[] fans = { new Rectangle(156, 574, 115, 38), new Rectangle(281, 574, 115, 38) };
-        readonly Rectangle close = new Rectangle(W - 48, 0, 48, 48), auto = new Rectangle(M, 644, Inner, 32), version = new Rectangle(188, 14, 50, 28), update = new Rectangle(242, 14, 90, 26);
-        readonly Rectangle test = new Rectangle(324, 243, 58, 24), back = new Rectangle(246, 243, 70, 24); // the test button never moves
+        readonly Rectangle[] modes = { new Rectangle(M, 468, Col, 50), new Rectangle(Second, 468, Col, 50), new Rectangle(M, 528, Col, 50), new Rectangle(Second, 528, Col, 50) };
+        readonly Rectangle[] levels = { new Rectangle(156, 596, 74, 38), new Rectangle(239, 596, 74, 38), new Rectangle(322, 596, 74, 38) };
+        readonly Rectangle[] fans = { new Rectangle(156, 644, 115, 38), new Rectangle(281, 644, 115, 38) };
+        readonly Rectangle close = new Rectangle(W - 48, 0, 48, 48), auto = new Rectangle(M, 714, Inner, 32), version = new Rectangle(188, 14, 50, 28), update = new Rectangle(242, 14, 90, 26);
+        readonly Rectangle test = new Rectangle(324, 313, 58, 24), back = new Rectangle(246, 313, 70, 24); // the test button never moves
         Bitmap logo;
         int hot = -1; // 0..3 modes, 4 close, 5 autostart, 6..8 gpu level, 9..10 fans, 11 version, 12 update, 13 test or stop, 14 back to the graph
         Point grab; bool dragging;
@@ -199,39 +202,65 @@ namespace BladeBoss
 
             Meter(g, M, L.T("PROCESSOR", "ПРОЦЕССОР"), Green, v.Load, v.Temp, v.Watts, v.MaxWatts, v.Ghz, v.MaxGhz);
             Meter(g, Second, L.T("GRAPHICS", "ВИДЕОКАРТА"), Blue, v.GpuLoad, v.GpuTemp, v.GpuWatts, v.GpuMaxWatts, v.GpuGhz, v.GpuMaxGhz);
-            if (Results) Result(g, new Rectangle(M, 236, Inner, 150)); else Graph(g, new Rectangle(M, 236, Inner, 150));
+            Around(g, M);
+            Spot(g, Second, Low, L.T("Memory", "Память"), Degrees(v.MemoryTemp), v.MemoryTemp >= MemoryHot);
+            Row(g, Second, Low + Step, v.MemoryMhz / 1000.0, "0.0", L.T("GHz", "ГГц"), L.T("max ", "до "), v.MemoryMaxMhz / 1000.0);
+            if (Results) Result(g, new Rectangle(M, 306, Inner, 150)); else Graph(g, new Rectangle(M, 306, Inner, 150));
 
             string[] names = { L.T("QUIET", "ТИХО"), L.T("AUTO", "АВТО"), L.T("WORK", "РАБОТА"), L.T("GAME", "ИГРА") };
             string[] levelNames = { L.T("LOW", "МИН"), L.T("MID", "СРЕДН"), L.T("HIGH", "МАКС") };
             for (int i = 0; i < 4; i++) Button(g, modes[i], i, (int)v.Mode == i, false, names[i], 17);
 
             bool own = v.Mode == Mode.Quiet || v.NoLevels; // silent mode limits the card itself
-            Say(g, L.T("Graphics", "Видеокарта"), 15, false, Dim, new RectangleF(M, 526, 128, 38), StringAlignment.Near);
+            Say(g, L.T("Graphics", "Видеокарта"), 15, false, Dim, new RectangleF(M, 596, 128, 38), StringAlignment.Near);
             for (int i = 0; i < 3; i++) Button(g, levels[i], 6 + i, !own && v.GpuLevel == i, own, levelNames[i], 15);
 
-            Say(g, L.T("Fans", "Вентиляторы"), 15, false, Dim, new RectangleF(M, 572, 128, 20), StringAlignment.Near);
+            Say(g, L.T("Fans", "Вентиляторы"), 15, false, Dim, new RectangleF(M, 642, 128, 20), StringAlignment.Near);
             // one number: the two fans always run within 100-200 rpm of each other
-            Say(g, v.Fan1 < 0 ? "—" : Math.Max(v.Fan1, v.Fan2) + " " + L.T("rpm", "об/мин"), 15, true, Color.White, new RectangleF(M, 593, 128, 20), StringAlignment.Near);
+            Say(g, v.Fan1 < 0 ? "—" : Math.Max(v.Fan1, v.Fan2) + " " + L.T("rpm", "об/мин"), 15, true, Color.White, new RectangleF(M, 663, 128, 20), StringAlignment.Near);
             for (int i = 0; i < 2; i++) Button(g, fans[i], 9 + i, (v.FanMax && !v.NoFans) == (i == 1), v.NoFans && i == 1, i == 0 ? L.T("AUTO", "АВТО") : L.T("MAX", "МАКС"), 15);
 
-            Say(g, v.Alert, 14, false, v.Error || v.Hot ? Red : Color.White, new RectangleF(M, 621, Inner, 20), StringAlignment.Near);
-            Say(g, L.T("Start with Windows", "Запуск с Windows"), 15, false, hot == 5 ? Color.White : Dim, new RectangleF(M, 644, 300, 32), StringAlignment.Near);
-            Rectangle t = new Rectangle(W - M - 42, 650, 42, 20);
+            Say(g, v.Alert, 14, false, v.Error || v.Hot ? Red : Color.White, new RectangleF(M, 691, Inner, 20), StringAlignment.Near);
+            Say(g, L.T("Start with Windows", "Запуск с Windows"), 15, false, hot == 5 ? Color.White : Dim, new RectangleF(M, 714, 300, 32), StringAlignment.Near);
+            Rectangle t = new Rectangle(W - M - 42, 720, 42, 20);
             Fill(g, v.AutoStart ? Green : Edge, t);
             Fill(g, v.AutoStart ? Color.Black : Dim, new RectangleF(v.AutoStart ? t.Right - 18 : t.X + 2, t.Y + 2, 16, 16));
         }
 
         void Meter(Graphics g, int x, string name, Color c, int percent, int temp, double watts, double maxWatts, double ghz, double maxGhz)
         {
-            Rectangle r = new Rectangle(x, 76, Col, 148);
+            Rectangle r = new Rectangle(x, 76, Col, 218);
             Fill(g, Card, r); Frame(g, Edge, r);
             Say(g, name, 14, true, c, new RectangleF(x + 14, 85, Col - 28, 20), StringAlignment.Near);
             Say(g, percent < 0 ? "—" : percent + "%", 33, true, Color.White, new RectangleF(x + 14, 106, 88, 44), StringAlignment.Near);
             if (temp > 0) Say(g, temp + "°C", 21, true, temp >= 90 ? Red : Color.White, new RectangleF(x + 102, 110, Col - 116, 40), StringAlignment.Far);
-            Row(g, x, 158, watts, "0", L.T("W", "Вт"), L.T("avg ", "сред. "), maxWatts); // usual power under load, not a limit
-            Row(g, x, 183, ghz, "0.0", L.T("GHz", "ГГц"), L.T("max ", "до "), maxGhz);
-            Fill(g, Edge, new RectangleF(x, r.Bottom - 5, Col, 5));
-            if (percent > 0) Fill(g, c, new RectangleF(x, r.Bottom - 5, Col * Math.Min(percent, 100) / 100f, 5));
+            Row(g, x, 156, watts, "0", L.T("W", "Вт"), L.T("avg ", "сред. "), maxWatts); // usual power under load, not a limit
+            Row(g, x, 181, ghz, "0.0", L.T("GHz", "ГГц"), L.T("max ", "до "), maxGhz);
+            Fill(g, Edge, new RectangleF(x, Low - 16, Col, 5)); // the load closes the part of the chip itself, its neighbours are below
+            if (percent > 0) Fill(g, c, new RectangleF(x, Low - 16, Col * Math.Min(percent, 100) / 100f, 5));
+        }
+
+        // The lower part of a card: what else heats up there. The graphics memory does it also when the card has nothing to do.
+        void Spot(Graphics g, int x, int y, string name, string value, bool hot)
+        {
+            Say(g, name, 15, false, Dim, new RectangleF(x + 14, y, 80, 22), StringAlignment.Near);
+            Say(g, value, 17, true, hot ? Red : Color.White, new RectangleF(x + 60, y, Col - 74, 22), StringAlignment.Far);
+        }
+        static string Degrees(int t) { return t > 0 ? t + "°C" : "—"; }
+
+        // Two rows under the processor: memory sticks and chipset when blade-sensors runs, otherwise the drives.
+        void Around(Graphics g, int x)
+        {
+            int y = Low; int[] b = v.Board; int[][] d = v.Drives; // another thread puts a new list of drives here
+            if (b != null && b.Length > 1)
+            {
+                int top = -1; for (int i = 1; i < b.Length; i++) top = Math.Max(top, b[i]);
+                Spot(g, x, y, L.T("Memory", "Память"), b.Length == 3 && b[1] > 0 && b[2] > 0 ? b[1] + "°  " + b[2] + "°C" : Degrees(top), top >= SticksHot); y += Step;
+            }
+            if (b != null && b[0] > 0) { Spot(g, x, y, L.T("Chipset", "Чипсет"), Degrees(b[0]), b[0] >= ChipsetHot); y += Step; }
+            if (y == Low && d.Length == 0) Spot(g, x, y, "SSD", "—", false);
+            for (int i = 0; i < d.Length && y <= Low + Step; i++, y += Step) Spot(g, x, y, d.Length > 1 ? "SSD " + (i + 1) : "SSD", Degrees(d[i][0]), d[i][1] > 0 && d[i][0] >= d[i][1]);
+            if (y == Low + Step && d.Length == 1 && d[0][1] > 0) Say(g, L.T("max ", "до ") + d[0][1] + "°C", 15, false, Dim, new RectangleF(x + 90, y, Col - 104, 22), StringAlignment.Far);
         }
 
         // Three fixed columns: number, unit, usual value or limit. Only the digits change, nothing moves.
@@ -337,8 +366,8 @@ namespace BladeBoss
 
     sealed class Gpu
     {
-        IntPtr device; bool ok;
-        public Gpu() { try { ok = Native.nvmlInit_v2() == 0 && Native.nvmlDeviceGetHandleByIndex_v2(0, out device) == 0; } catch (Exception) { } }
+        IntPtr device; bool ok; readonly GpuMemory memory;
+        public Gpu() { try { ok = Native.nvmlInit_v2() == 0 && Native.nvmlDeviceGetHandleByIndex_v2(0, out device) == 0; } catch (Exception) { } memory = new GpuMemory(Name()); }
         public string Name()
         {
             StringBuilder b = new StringBuilder(96);
@@ -353,6 +382,9 @@ namespace BladeBoss
             uint mhz;
             v.GpuGhz = Native.nvmlDeviceGetClockInfo(device, 0, out mhz) == 0 ? mhz / 1000.0 : -1;
             v.GpuMaxGhz = Native.nvmlDeviceGetMaxClockInfo(device, 0, out mhz) == 0 ? mhz / 1000.0 : -1;
+            v.MemoryMhz = Native.nvmlDeviceGetClockInfo(device, 2, out mhz) == 0 ? (int)mhz : -1;
+            v.MemoryMaxMhz = Native.nvmlDeviceGetMaxClockInfo(device, 2, out mhz) == 0 ? (int)mhz : -1;
+            v.MemoryTemp = memory.Temp();
             v.GpuLoad = Native.nvmlDeviceGetUtilizationRates(device, out u) == 0 ? (int)u.Gpu : -1;
         }
     }
@@ -399,6 +431,7 @@ namespace BladeBoss
         bool checking;
         string error;
         Icon current; Color currentColor;
+        bool drivesBusy; DateTime drivesAt;
         Process test; DateTime testEnd; string testSetup, testSetupPlain; bool testDone;
         int testCard, testCpu, testGpu, testFan, testTicks; int testFps, testLow, testLate; double testWatts, testCardWatts; // testCard: 0 not known yet, 1 loaded, 2 not loaded
 
@@ -767,6 +800,18 @@ namespace BladeBoss
             catch (Exception e) { Log("check: " + e.Message); }
         }
 
+        // Not in this thread: a sleeping drive can take its time, and this one guards the temperature.
+        void WatchDrives()
+        {
+            if (drivesBusy || DateTime.UtcNow < drivesAt) return;
+            drivesBusy = true; drivesAt = DateTime.UtcNow.AddSeconds(CheckSeconds);
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                try { view.Drives = Drives.Read(); panel.BeginInvoke((Action)panel.Invalidate); } catch (Exception) { }
+                drivesBusy = false;
+            });
+        }
+
         void Refresh(int load)
         {
             view.Mode = mode; view.GpuLevel = gpuLevel[(int)mode]; view.FanMax = FanMax; view.NoLevels = Machine.Untested && !Machine.Now.Custom; view.NoFans = Machine.NoFanControl; view.GpuMaxWatts = Machine.Tested ? Profile.GpuWatts(mode, gpuLevel[(int)mode]) : -1; view.Boosted = Boosted; view.Load = load; view.Error = error != null || lost > 3;
@@ -790,6 +835,8 @@ namespace BladeBoss
             if (!panel.Visible) return;
             view.AutoStart = AutostartOn();
             if (speed != null) try { view.Ghz = speed.NextValue() * baseGhz / 100; } catch (Exception) { view.Ghz = -1; }
+            view.Board = Board.Read();
+            if (view.Board == null || view.Board.Length < 2 || view.Board[0] < 1) WatchDrives(); // both rows are taken otherwise, let the drives sleep
             int cap = measured ? 0 : Profile.Of(mode, false, 0, 0).CapP;
             view.MaxGhz = !mains ? -1 : measured ? Profile.Ghz(mode) : cap > 0 ? cap / 1000.0 : -1;
             view.MaxWatts = !mains || !measured ? -1 : Profile.Watts(mode); // usual power under a full load, not a limit: it depends on the task

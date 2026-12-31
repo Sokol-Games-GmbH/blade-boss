@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.0
+
+- The graphics card shows the temperature of its memory and its clock. The temperature needs an RTX 30, 40 or 50 card and is checked on an RTX 4090 only
+- The processor shows the temperature of the drives under it
+- Optional: the temperature of the memory sticks (DDR5) and of the chipset in place of the drives. This needs the PawnIO driver and admin rights once, `tools/sensors.ps1` installs it. Checked on the Blade 16 2023 only
+
 ## 1.2.0
 
 - A test in the window. TEST above the graph plays a fixed five-minute scenario of frames, like an active game that wants 240 frames a second. Then it shows the temperatures, the average FPS and the FPS in the worst moments, next to your previous runs
