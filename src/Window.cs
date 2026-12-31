@@ -39,7 +39,7 @@ namespace BladeBoss
         static readonly Color Back = Color.FromArgb(10, 10, 10), Card = Color.FromArgb(24, 24, 24), Hover = Color.FromArgb(40, 40, 40), Edge = Color.FromArgb(62, 62, 62), Net = Color.FromArgb(34, 34, 34),
             Green = Color.FromArgb(68, 214, 44), Dim = Color.FromArgb(184, 184, 184), Off = Color.FromArgb(105, 105, 105), Red = Color.FromArgb(255, 110, 95), Blue = Color.FromArgb(100, 178, 255);
         const int W = 420, H = 732, M = 24, Inner = W - 2 * M, Col = 180, Second = M + Col + 12; // two columns; no text smaller than 14 units
-        const int Low = 211, MemoryHot = 100, SticksHot = 85, ChipsetHot = 90; // Low: the lower part of a card. Hot: only the colour, the fans do not listen to it
+        const int Low = 213, MemoryHot = 100, SticksHot = 85, ChipsetHot = 90; // Low: the lower part of a card. Hot: only the colour, the fans do not listen to it
         float k;
         readonly View v;
         readonly Dictionary<string, Font> fonts = new Dictionary<string, Font>();
@@ -202,7 +202,6 @@ namespace BladeBoss
 
             Meter(g, M, L.T("PROCESSOR", "ПРОЦЕССОР"), Green, v.Load, v.Temp, v.Watts, v.MaxWatts, v.Ghz, v.MaxGhz);
             Meter(g, Second, L.T("GRAPHICS", "ВИДЕОКАРТА"), Blue, v.GpuLoad, v.GpuTemp, v.GpuWatts, v.GpuMaxWatts, v.GpuGhz, v.GpuMaxGhz);
-            Fill(g, Edge, new RectangleF(M + 14, Low - 7, Col - 28, 1)); Fill(g, Edge, new RectangleF(Second + 14, Low - 7, Col - 28, 1));
             Around(g, M);
             Spot(g, Second, Low, L.T("Memory", "Память"), Degrees(v.MemoryTemp), v.MemoryTemp >= MemoryHot);
             Row(g, Second, Low + 23, v.MemoryMhz / 1000.0, "0.0", L.T("GHz", "ГГц"), L.T("max ", "до "), v.MemoryMaxMhz / 1000.0);
@@ -237,8 +236,8 @@ namespace BladeBoss
             if (temp > 0) Say(g, temp + "°C", 21, true, temp >= 90 ? Red : Color.White, new RectangleF(x + 102, 110, Col - 116, 40), StringAlignment.Far);
             Row(g, x, 152, watts, "0", L.T("W", "Вт"), L.T("avg ", "сред. "), maxWatts); // usual power under load, not a limit
             Row(g, x, 175, ghz, "0.0", L.T("GHz", "ГГц"), L.T("max ", "до "), maxGhz);
-            Fill(g, Edge, new RectangleF(x, r.Bottom - 5, Col, 5));
-            if (percent > 0) Fill(g, c, new RectangleF(x, r.Bottom - 5, Col * Math.Min(percent, 100) / 100f, 5));
+            Fill(g, Edge, new RectangleF(x, Low - 9, Col, 5)); // the load closes the part of the chip itself, its neighbours are below
+            if (percent > 0) Fill(g, c, new RectangleF(x, Low - 9, Col * Math.Min(percent, 100) / 100f, 5));
         }
 
         // The lower part of a card: what else heats up there. The graphics memory does it also when the card has nothing to do.
