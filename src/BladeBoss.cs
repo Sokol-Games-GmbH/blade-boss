@@ -344,19 +344,31 @@ namespace BladeBoss
         [DllImport("user32.dll")] public static extern bool DestroyIcon(IntPtr h);
     }
 
-    // Main memory: how much is in use, the same number as in Task Manager, and how much is installed.
-    static class Ram
+    // Temperature of the drives. Windows tells it without admin rights, the drive is opened without any access to its data.
+    static class Drives
     {
-        [StructLayout(LayoutKind.Sequential)]
-        struct Status { public int Size, Load; public ulong Total, Free, PageTotal, PageFree, VirtualTotal, VirtualFree, Extended; }
-        [DllImport("kernel32.dll")] static extern bool GlobalMemoryStatusEx(ref Status s);
-        [DllImport("kernel32.dll")] static extern bool GetPhysicallyInstalledSystemMemory(out long kb); // Windows can use a little less
+        [DllImport("kernel32.dll")] static extern bool DeviceIoControl(SafeFileHandle h, uint code, int[] question, int questionSize, byte[] answer, int answerSize, out int got, IntPtr overlapped);
+        const uint Query = 0x2D1400; const int Temperature = 52; // IOCTL_STORAGE_QUERY_PROPERTY, StorageDeviceTemperatureProperty
 
-        public static void Read(out int percent, out double used, out double total) // GB, -1: no reading
+        public static int[][] Read() // {degrees C, the drive's own limit or -1}, in the order of Windows
         {
-            Status s = new Status(); s.Size = Marshal.SizeOf(s); long kb;
-            bool ok = GlobalMemoryStatusEx(ref s);
-            percent = ok ? s.Load : -1; used = ok ? (s.Total - s.Free) / 1073741824.0 : -1; total = !ok ? -1 : GetPhysicallyInstalledSystemMemory(out kb) ? kb / 1048576.0 : s.Total / 1073741824.0;
+            List<int[]> all = new List<int[]>();
+            for (int i = 0; i < 8; i++)
+                using (SafeFileHandle h = Native.CreateFile(@"\\.\PhysicalDrive" + i, 0, 3, IntPtr.Zero, 3, 0, IntPtr.Zero))
+                {
+                    byte[] b = new byte[512]; int got;
+                    if (h.IsInvalid || !DeviceIoControl(h, Query, new int[] { Temperature, 0, 0 }, 12, b, b.Length, out got, IntPtr.Zero)) continue;
+                    int[] one = Parse(b, got);
+                    if (one != null) all.Add(one);
+                }
+            return all.ToArray();
+        }
+
+        public static int[] Parse(byte[] b, int size) // the limit is at 10, the number of sensors at 12, the first sensor at 24
+        {
+            if (size < 40 || BitConverter.ToUInt16(b, 12) == 0) return null;
+            int now = BitConverter.ToInt16(b, 26), limit = BitConverter.ToInt16(b, 10);
+            return now <= 0 || now > 150 ? null : new int[] { now, limit > 0 && limit < 150 ? limit : -1 };
         }
     }
 
@@ -1482,8 +1494,12 @@ namespace BladeBoss
             for (int i = 0; i < 500; i++) left |= h.Step(false, i % 10 == 0 ? 90 : 10, 2);
             Check("rare spikes do not hold it", left);
             Check("the memory sensor has another place in every generation", GpuMemory.Place("RTX 4090") == 7 && GpuMemory.Place("RTX 3070 Ti") == 9 && GpuMemory.Place("RTX 5090") == 2 && GpuMemory.Place("RTX 2080 Super") < 0 && GpuMemory.Place("") < 0);
-            int ramPercent; double ramUsed, ramTotal; Ram.Read(out ramPercent, out ramUsed, out ramTotal);
-            Check("main memory: used, total and percent agree", ramTotal > 1 && ramUsed > 0 && ramUsed < ramTotal && Math.Abs(ramUsed / ramTotal * 100 - ramPercent) < 10);
+            byte[] drive = new byte[40]; drive[10] = 82; drive[12] = 1; drive[26] = 56;
+            Check("a drive tells its temperature and its limit", Drives.Parse(drive, 40)[0] == 56 && Drives.Parse(drive, 40)[1] == 82 && Drives.Parse(drive, 24) == null && Drives.Parse(new byte[40], 40) == null);
+            Check("a memory stick: quarters of a degree, frost and no answer", Board.Stick(0x3C0) == 60 && Board.Stick(0x3A4) == 58 && Board.Stick(0x1FF0) < 0 && Board.Stick(-1) < 0);
+            Check("the chipset: both kinds, only valid numbers", Board.Chipset(0x80000231, 2) == 49 && Board.Chipset(0x31, 2) < 0 && Board.Chipset(244, 1) == 72 && Board.Chipset(0x3FF, 2) < 0);
+            int[] cells = new int[16]; cells[0] = 1000; cells[1] = 72; cells[2] = 2; cells[3] = 60; cells[4] = 58; int[] seen = Board.Parse(cells, 3000);
+            Check("sensors: chipset and sticks arrive, old numbers don't", seen.Length == 3 && seen[0] == 72 && seen[2] == 58 && Board.Parse(cells, 60000) == null && Board.Parse(cells, 0) == null);
             Check("1.10.0 is newer than 1.9.0", Updates.Newer("1.10.0", "1.9.0"));
             Check("the same, an older and a broken version are not updates", !Updates.Newer("1.0.0", "1.0.0") && !Updates.Newer("0.9.9", "1.0.0") && !Updates.Newer("", "1.0.0"));
             Check("the release answer is read", Updates.Parse("{\"url\":\"x\",\"tag_name\": \"v1.2.3\",\"body\":\"\\\"tag_name\\\":\\\"v9.9.9\\\"\"}") == "1.2.3" && Updates.Parse("<html>") == "");

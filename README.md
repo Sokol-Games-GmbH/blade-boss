@@ -31,7 +31,7 @@ I made this program and put it here for free. If you need it, give it a try and
 Good luck, everyone!<br>
 Sokol Games
 
-<img src="assets/window.png" width="420" alt="Blade Boss window: CPU and GPU load, temperature, watts, clocks and memory, a graph, four modes, GPU level and fans">
+<img src="assets/window.png" width="420" alt="Blade Boss window: CPU and GPU load, temperature, watts and clocks, temperatures of the memory and the chipset, a graph, four modes, GPU level and fans">
 
 ## How it differs from Razer Synapse
 
@@ -121,7 +121,8 @@ In our tests Auto took 59-71 W, Work 63-105 W and Game 80-121 W. The first secon
 - Game switches the graphics to High and the fans to full speed by itself. The other modes start with Low and automatic fans.
 - You can change the fans and the GPU power level by hand in any mode, and each mode remembers your choice.
 - The window shows load, temperature, watts and clocks of the CPU and the GPU, and the fan speed.
-  Below them is memory: how much of the main one is in use, and the clock and temperature of the graphics memory, which can be hotter than the GPU itself, even at rest. The graph keeps the load and
+  Under the GPU is its memory, which can be hotter than the GPU itself, even at rest. Under the CPU are the drives. With an optional driver
+  the memory sticks and the chipset take their place, see [how it works](docs/how-it-works.md#memory-sticks-and-chipset-optional). The graph keeps the load and
   the fan speed of the last 10 minutes with the peak temperatures and watts under it, so you can run a benchmark and look at the result afterwards.
 - A test is built in. Press TEST above the graph, and for five minutes the app plays a fixed scenario of frames, like an active
   game that wants 240 frames a second, more than our Blade 16 gives, so the FPS shows what the laptop can do. Every frame is the same work for the processor and the graphics card, heavier and lighter

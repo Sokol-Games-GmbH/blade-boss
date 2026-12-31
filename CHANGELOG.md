@@ -2,7 +2,9 @@
 
 ## 1.3.0
 
-- The window shows memory. Graphics: the clock of its memory right now, the highest clock and the temperature. Processor: how much of the main memory is in use. The temperature needs an RTX 30, 40 or 50 card and is checked on an RTX 4090 only
+- The graphics card shows the temperature of its memory and its clock. The temperature needs an RTX 30, 40 or 50 card and is checked on an RTX 4090 only
+- The processor shows the temperature of the drives under it
+- Optional: the temperature of the memory sticks (DDR5) and of the chipset in place of the drives. This needs the PawnIO driver and admin rights once, `tools/sensors.ps1` installs it. Checked on the Blade 16 2023 only
 
 ## 1.2.0
 
