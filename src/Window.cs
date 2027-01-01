@@ -399,10 +399,10 @@ namespace BladeBoss
     // Shown once, at the first start: two programs that set the power keep undoing each other's work.
     sealed class Notice : Form
     {
-        const int W = 420, H = 350, M = 24;
+        const int W = 420, H = 354, M = 24;
         static readonly Rectangle Ok = new Rectangle(M, H - M - 44, W - 2 * M, 44), Cross = new Rectangle(W - 48, 0, 48, 48);
         readonly float k;
-        readonly Font brand = Face(20, true), head = Face(18, true), plain = Face(16, false), strong = Face(16, true), key = Face(17, true);
+        readonly Font brand = Face(18, true), head = Face(20, true), plain = Face(16, false), key = Face(17, true);
         Bitmap logo;
         int hot; // 1 the button, 2 the cross
 
@@ -425,7 +425,7 @@ namespace BladeBoss
         protected override void OnKeyDown(KeyEventArgs e) { if (e.KeyCode == Keys.Enter || e.KeyCode == Keys.Escape || e.KeyCode == Keys.Space) Close(); base.OnKeyDown(e); }
         protected override void Dispose(bool disposing)
         {
-            if (disposing) { foreach (Font f in new Font[] { brand, head, plain, strong, key }) f.Dispose(); if (logo != null) logo.Dispose(); }
+            if (disposing) { foreach (Font f in new Font[] { brand, head, plain, key }) f.Dispose(); if (logo != null) logo.Dispose(); }
             base.Dispose(disposing);
         }
 
@@ -452,22 +452,24 @@ namespace BladeBoss
             Say(g, "BLADE BOSS", brand, Panel.Green, new RectangleF(74, 18, 200, 42), StringAlignment.Near); // the name alone: a line under it reads as a part of the logo
             using (Pen p = new Pen(hot == 2 ? Color.White : Panel.Dim, 1.8f)) { g.DrawLine(p, W - 37, 21, W - 24, 34); g.DrawLine(p, W - 24, 21, W - 37, 34); }
 
+            // What to do comes first and large, it must be clear without reading the rest. Then which programs, why, and one more thing.
             // The lines are broken by hand, like the rest of the window: the same at every scale.
             string[] lines =
             {
-                L.T("Blade Boss controls the power and the fans", "Blade Boss сам управляет мощностью"),
-                L.T("of the laptop by itself.", "и вентиляторами ноутбука."),
-                L.T("Other programs like it will get in its way:", "Другие такие программы будут ему мешать:"),
+                L.T("BEFORE YOU START, CLOSE", "ПЕРЕД НАЧАЛОМ ЗАКРОЙ"),
+                L.T("OTHER CONTROL PROGRAMS", "ДРУГИЕ ПРОГРАММЫ УПРАВЛЕНИЯ"),
                 L.T("Razer Synapse, ThrottleStop and similar.", "Razer Synapse, ThrottleStop и подобные."),
-                L.T("Close them and turn off their autostart.", "Закрой их и убери из автозапуска."),
+                L.T("Blade Boss controls the power and the fans", "Blade Boss сам управляет мощностью"),
+                L.T("itself, and they would get in its way.", "и вентиляторами, они будут ему мешать."),
+                L.T("Turn off their autostart too.", "Убери их и из автозапуска."),
             };
-            Say(g, L.T("Before you start", "Перед началом"), head, Color.White, new RectangleF(M, 84, W - 2 * M, 26), StringAlignment.Near);
-            int y = 120;
+            int y = 80;
             for (int i = 0; i < lines.Length; i++)
             {
-                if (i == 2 || i == 4) y += 10; // three thoughts: what it does, what gets in the way, what to do
-                Say(g, lines[i], i == 4 ? strong : plain, i == 3 ? Panel.Green : Color.White, new RectangleF(M, y, W - 2 * M, 24), StringAlignment.Near);
-                y += 24;
+                bool big = i < 2;
+                if (i == 2) y += 12; else if (i == 3 || i == 5) y += 10;
+                Say(g, lines[i], big ? head : plain, big ? Color.White : i == 2 ? Panel.Green : Panel.Dim, new RectangleF(M, y, W - 2 * M, big ? 28 : 24), StringAlignment.Near);
+                y += big ? 28 : 24;
             }
             Panel.Fill(g, hot == 1 ? Color.White : Panel.Green, Ok);
             Say(g, L.T("GOT IT", "ПОНЯТНО"), key, Color.Black, Ok, StringAlignment.Center);
