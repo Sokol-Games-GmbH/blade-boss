@@ -7,6 +7,8 @@ in games and makes it much quieter the rest of the time.
 
 [<img src="assets/download.png" width="380" alt="Download BladeBoss.exe for Windows">](https://github.com/Sokol-Games-GmbH/blade-boss/releases/latest/download/BladeBoss.exe)
 
+The app speaks nine languages: English, Русский, Deutsch, Français, Español, Português, 中文, 日本語 and 한국어.
+
 I have used Razer Blades for many years. They are powerful, very well made premium laptops in a stylish, very thin aluminium case.
 And they have always had the same problem: all that expensive hardware runs into heat.
 
@@ -109,6 +111,7 @@ We are releasing it for free, just for the community, for enthusiasts like us wh
 1. Download `BladeBoss.exe` and put it anywhere you like, on the desktop or in a folder.
 2. Close Razer Synapse and ThrottleStop if you use them, and turn off their autostart. After ThrottleStop, restart the laptop.
 3. Double-click `BladeBoss.exe`. A green fan appears next to the clock, click it to open the window.
+   The first time a short notice reminds you of step 2.
 4. Turn on "Start with Windows", and the program will start by itself.
 5. Want to see the memory sticks and the chipset too? This part is optional and needs a driver. Download "Source code (zip)" from the
    [latest release](https://github.com/Sokol-Games-GmbH/blade-boss/releases/latest), unpack it, open PowerShell in that folder and run
@@ -159,7 +162,8 @@ In our tests Auto took 59-71 W, Work 63-105 W and Game 80-121 W. The first secon
 - If something needs attention, a short message appears in the window: the laptop is hot, it runs on battery, or another program
   changes the mode.
 - Work goes back to Auto after about 10 calm minutes. It also gives compilers normal priority.
-- English and Russian. It follows the Windows language, or you can choose in the tray menu.
+- Nine languages: English, Russian, German, French, Spanish, Portuguese, Chinese, Japanese and Korean. It follows the Windows language,
+  or you can choose in the tray menu.
 
 <img src="assets/test.png" width="420" alt="Test result: CPU and GPU temperature, FPS and FPS in the worst moments, the last run in white and the one before in grey">
 
