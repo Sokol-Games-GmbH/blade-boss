@@ -399,10 +399,10 @@ namespace BladeBoss
     // Shown once, at the first start: two programs that set the power keep undoing each other's work.
     sealed class Notice : Form
     {
-        const int W = 420, H = 354, M = 24;
+        const int W = 420, H = 372, M = 24;
         static readonly Rectangle Ok = new Rectangle(M, H - M - 44, W - 2 * M, 44), Cross = new Rectangle(W - 48, 0, 48, 48);
         readonly float k;
-        readonly Font brand = Face(18, true), head = Face(20, true), plain = Face(16, false), key = Face(17, true);
+        readonly Font brand = Face(18, true), head = Face(17, true), plain = Face(16, false), key = Face(17, true);
         Bitmap logo;
         int hot; // 1 the button, 2 the cross
 
@@ -452,24 +452,26 @@ namespace BladeBoss
             Say(g, "BLADE BOSS", brand, Panel.Green, new RectangleF(74, 18, 200, 42), StringAlignment.Near); // the name alone: a line under it reads as a part of the logo
             using (Pen p = new Pen(hot == 2 ? Color.White : Panel.Dim, 1.8f)) { g.DrawLine(p, W - 37, 21, W - 24, 34); g.DrawLine(p, W - 24, 21, W - 37, 34); }
 
-            // What to do comes first and large, it must be clear without reading the rest. Then which programs, why, and one more thing.
+            // What to do comes first, as a calm sentence and not as a warning: no capitals, no orders. Then which programs, why, and one more thing.
             // The lines are broken by hand, like the rest of the window: the same at every scale.
             string[] lines =
             {
-                L.T("BEFORE YOU START, CLOSE", "ПЕРЕД НАЧАЛОМ ЗАКРОЙ"),
-                L.T("OTHER CONTROL PROGRAMS", "ДРУГИЕ ПРОГРАММЫ УПРАВЛЕНИЯ"),
+                L.T("Before using Blade Boss, please close", "Перед началом использования Blade Boss"),
+                L.T("the other programs that control", "необходимо закрыть остальные программы,"),
+                L.T("the power and the fans.", "контролирующие питание и вентиляторы."),
                 L.T("Razer Synapse, ThrottleStop and similar.", "Razer Synapse, ThrottleStop и подобные."),
-                L.T("Blade Boss controls the power and the fans", "Blade Boss сам управляет мощностью"),
-                L.T("itself, and they would get in its way.", "и вентиляторами, они будут ему мешать."),
-                L.T("Turn off their autostart too.", "Убери их и из автозапуска."),
+                L.T("Blade Boss does this itself. Two programs", "Blade Boss делает это сам. Две программы"),
+                L.T("at the same time get in each other's way.", "одновременно мешают друг другу."),
+                L.T("It is best to turn off their autostart too.", "Их автозапуск тоже лучше отключить."),
             };
+            const int First = 3; // lines of the main sentence
             int y = 80;
             for (int i = 0; i < lines.Length; i++)
             {
-                bool big = i < 2;
-                if (i == 2) y += 12; else if (i == 3 || i == 5) y += 10;
-                Say(g, lines[i], big ? head : plain, big ? Color.White : i == 2 ? Panel.Green : Panel.Dim, new RectangleF(M, y, W - 2 * M, big ? 28 : 24), StringAlignment.Near);
-                y += big ? 28 : 24;
+                bool main = i < First;
+                if (i == First) y += 12; else if (i == First + 1 || i == First + 3) y += 10;
+                Say(g, lines[i], main ? head : plain, main ? Color.White : i == First ? Panel.Green : Panel.Dim, new RectangleF(M, y, W - 2 * M, main ? 25 : 24), StringAlignment.Near);
+                y += main ? 25 : 24;
             }
             Panel.Fill(g, hot == 1 ? Color.White : Panel.Green, Ok);
             Say(g, L.T("GOT IT", "ПОНЯТНО"), key, Color.Black, Ok, StringAlignment.Center);
