@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.0
+
+- A fan speed of your choice. The new button between AUTO and MAX holds 3500, 4000 or 4500 rpm, press it again for the next one. Each mode remembers it, and heat still raises the fans above it
+- The first step of the overheat protection sets both fans to 4200 rpm. Before, one of them ran at the laptop's own 4400 rpm. This step no longer changes the power mode, so Quiet stays in its quiet one
+
 ## 1.3.0
 
 - The graphics card shows the temperature of its memory and its clock. The temperature needs an RTX 30, 40 or 50 card and is checked on an RTX 4090 only

@@ -24,7 +24,7 @@ using Microsoft.Win32.SafeHandles;
 namespace BladeBoss
 {
     // The only place with the version number: window, exe properties, `blade-cli version`, tools/release.sh.
-    static class App { public const string Version = "1.3.0"; }
+    static class App { public const string Version = "1.4.0"; }
 
     // Interface language: Russian on a Russian Windows, English everywhere else, or the choice from the tray menu.
     static class L
@@ -43,6 +43,7 @@ namespace BladeBoss
         public bool Boost { get { return can.IndexOf('3') >= 0; } }
         public bool FullFans { get { return can.IndexOf('x') >= 0; } }
         public bool FixedInCustom { get { return can.IndexOf('m') >= 0; } }
+        public bool AnySpeed { get { return FixedInCustom || !Custom; } } // a fixed fan speed never costs it the power mode
         public bool NotBothHigh { get { return can.IndexOf('l') >= 0; } }
     }
 
@@ -57,7 +58,7 @@ namespace BladeBoss
         // Letters: s silent mode, c custom mode with CPU and GPU levels, g gaming mode instead of it, 3 CPU level "boost",
         // x full fan speed command, m fixed fan speed also in custom mode (the others take it only in balanced and gaming), l CPU and GPU must not both be high. The number is the highest fixed fan speed.
         public static readonly Model[] Known = {
-            new Model("RZ09-0483", "029F", "Blade 16 2023", "scx3", 5000),
+            new Model("RZ09-0483", "029F", "Blade 16 2023", "scx3m", 5000),
             new Model("RZ09-0581", "02E0", "Blade 16 2026", "sclm", 5000), new Model("RZ09-0582", "02E1", "Blade 18 2026", "sc3m", 5200),
             new Model("RZ09-0528", "02C6", "Blade 16 2025", "sclm", 5000), new Model("RZ09-0529", "02C7", "Blade 18 2025", "sc3m", 5200),
             new Model("RZ09-0530", "02C5", "Blade 14 2025", "scl", 5500),
@@ -547,7 +548,6 @@ namespace BladeBoss
         }
         public int GetFanTarget(byte zone) { return Send(0x0D81, Bank, zone, 0)[2] * 100; }
 
-        // Fans always stay automatic: this program never sets a fixed fan speed.
         public void SetPerf(byte perf) { Set(0x0D02, 1, 1, perf, 0); Set(0x0D02, 1, 2, perf, 0); }
         public void SetBoost(byte cpu, byte gpu)
         {
@@ -567,7 +567,8 @@ namespace BladeBoss
         public void SetFanFixed(byte perf, int rpm)
         {
             if (rpm < 3400 || rpm > (Machine.Tested ? 5000 : 6000)) throw new ArgumentOutOfRangeException("rpm");
-            for (byte z = 1; z <= 2; z++) { Set(0x0D02, 1, z, perf, 1); Set(0x0D01, Bank, z, (byte)(rpm / 100)); }
+            for (byte z = 1; z <= 2; z++) Set(0x0D02, 1, z, perf, 1); // both first: this command puts the other fan back to the laptop's usual fixed speed
+            for (byte z = 1; z <= 2; z++) Set(0x0D01, Bank, z, (byte)(rpm / 100));
         }
         // The highest fixed speed: the laptop reports its own limits for the current mode.
         public int FullRpm()
@@ -602,10 +603,11 @@ namespace BladeBoss
         }
 
         static int full; // the fixed speed an untested laptop really got
+        static bool Exact(Profile w) { return Machine.Tested || w.Rpm < Machine.Now.MaxRpm; } // otherwise full speed, whatever it is there
         public bool Holds(Profile w)
         {
             if (GetFanMax() != w.Fan) return false;
-            int rpm = Machine.Tested || w.Rpm == 0 ? w.Rpm : full;
+            int rpm = Exact(w) ? w.Rpm : full;
             for (byte z = 1; z <= 2; z++) { byte[] r = GetPerf(z); if (r[0] != w.Perf || r[1] != (rpm > 0 ? 1 : 0)) return false; if (rpm > 0 && GetFanTarget(z) != rpm) return false; }
             return w.Perf != 4 || (GetBoost(1) == w.Cpu && GetBoost(2) == w.Gpu);
         }
@@ -621,7 +623,7 @@ namespace BladeBoss
                     if (!w.Fan) SetFanMax(false); // before leaving custom mode, the only one that obeys it
                     SetPerf(w.Perf);
                     if (w.Perf == 4) SetBoost(w.Cpu, w.Gpu);
-                    if (w.Rpm > 0) SetFanFixed(w.Perf, full = Machine.Tested ? w.Rpm : FullRpm());
+                    if (w.Rpm > 0) SetFanFixed(w.Perf, Exact(w) ? w.Rpm : full = FullRpm());
                     SetFanMax(w.Fan);
                     Thread.Sleep(150);
                     if (Holds(w)) return;
@@ -661,26 +663,33 @@ namespace BladeBoss
         public static int GpuWatts(Mode m, int level) { return m == Mode.Quiet || (m == Mode.Auto && level == 0) ? 110 : level == 0 ? 130 : level == 1 ? 145 : 165; }
         // Game is the only mode that starts with everything at full: the graphics card and the fans. Both can be switched back by hand.
         public static byte DefaultGpu(Mode m) { return m == Mode.Game ? (byte)2 : (byte)0; }
-        public static bool DefaultFan(Mode m) { return m == Mode.Game; }
+        public static byte DefaultFan(Mode m) { return m == Mode.Game ? (byte)1 : (byte)0; }
 
         // The CPU temperature that cuts the power when it lasts. Game is the laptop's maximum: it keeps its clock and only stays off 100 C,
         // where the processor would slow itself down.
         public static int CutAt(Mode m) { return m == Mode.Game ? 98 : 95; }
 
+        // The fans of a mode: 0 automatic, 1 full speed, 2 and up one of these speeds. It is the lowest speed, heat still raises it.
+        // Nothing slower: automatic fans already rest at 2500-3000 rpm, and if the program dies they must stay fast.
+        public static readonly int[] Speeds = { 3500, 4000, 4500 };
+        public static int Rpms(byte fan) { return fan < 2 ? 0 : Speeds[fan - 2]; }
+
         // fan.txt: one digit per mode. Version 1.0.0 had one switch for all modes and wrote "max" or "auto".
-        public static bool[] Fans(string saved)
+        public static byte[] Fans(string saved)
         {
-            bool[] f = new bool[4]; saved = saved.Trim();
-            for (int i = 0; i < 4; i++) f[i] = saved == "max" || (saved.Length == 4 && saved != "auto" ? saved[i] == '1' : DefaultFan((Mode)i));
+            byte[] f = new byte[4]; saved = saved.Trim();
+            for (int i = 0; i < 4; i++)
+            {
+                int digit = saved == "max" ? 1 : saved.Length == 4 ? saved[i] - '0' : -1;
+                f[i] = digit >= 0 && digit < 2 + Speeds.Length ? (byte)digit : DefaultFan((Mode)i);
+            }
             return f;
         }
-        public static string Fans(bool[] f) { string s = ""; foreach (bool x in f) s += x ? "1" : "0"; return s; }
+        public static string Fans(byte[] f) { return string.Join("", f); }
 
         // gpu: 0 low, 1 middle, 2 high; caps the peak power of the graphics card, silent mode has its own cap
         public const int FastRpm = 4200;
 
-        // cooling: 0 the laptop decides, 1 fast, 2 full speed. The controller obeys both only in custom mode,
-        // so take the custom step closest in CPU power.
         // Emergency: full fans are not enough. Game first gives up only its top step, the clocks it can hold with all cores busy.
         public Profile Trimmed(int cut)
         {
@@ -701,7 +710,7 @@ namespace BladeBoss
 
         // Untested models: the same idea with the modes the laptop has. Here the laptop's own fan control stays on longer,
         // the program steps in only with full speed.
-        static Profile For(Model x, Mode m, bool boosted, byte gpu, int cooling)
+        static Profile For(Model x, Mode m, bool boosted, byte gpu, int cooling, int rpm)
         {
             Profile p = new Profile();
             p.Saver = m == Mode.Quiet; p.Best = boosted && !p.Saver;
@@ -711,11 +720,12 @@ namespace BladeBoss
             if (p.Saver) p.Perf = x.Silent ? (byte)5 : (byte)0;
             else if (boosted && x.Custom) { p.Perf = 4; p.Cpu = (byte)((m == Mode.Auto ? 1 : 2) + (x.Boost ? 1 : 0)); p.Gpu = gpu; }
             else if (boosted && x.Gaming && m == Mode.Game) p.Perf = 1;
-            if (cooling == 2 && !Machine.NoFanControl)
+            if (!x.AnySpeed) rpm = 0;
+            if ((cooling == 2 || rpm > 0) && !Machine.NoFanControl)
             {
-                if (!x.FullFans)
+                if (cooling < 2 || !x.FullFans)
                 {
-                    p.Rpm = x.MaxRpm; // Laptop.FullRpm() asks for the exact number
+                    p.Rpm = cooling < 2 ? rpm : x.MaxRpm; // Laptop.FullRpm() asks for the exact number
                     if (p.Perf == 5 || (p.Perf == 4 && !x.FixedInCustom)) { p.Perf = 0; p.Cpu = p.Gpu = 0; } // silent allows less, custom ignores it
                 }
                 else
@@ -728,15 +738,16 @@ namespace BladeBoss
             return p;
         }
 
-        public static Profile Of(Mode m, bool boosted, byte gpu, int cooling)
+        // cooling: 0 the laptop decides, 1 fast, 2 full speed. rpm: the speed chosen by hand, 0 = none.
+        public static Profile Of(Mode m, bool boosted, byte gpu, int cooling, int rpm = 0)
         {
-            if (Machine.Untested) return For(Machine.Now, m, boosted, gpu, cooling);
+            if (Machine.Untested) return For(Machine.Now, m, boosted, gpu, cooling, rpm);
             Profile p = Of(m, boosted, gpu);
             // One busy core at 4.8 GHz takes 51-54 W and jumps past 90 C; at 4.0 GHz it is 32 W (tools/limits.sh).
             p.CapP = (int)Math.Round(Ghz(m) * 1000); // one core without a cap: 5.3 GHz, up to 79 W and 96 C
             p.CapE = m == Mode.Quiet ? 0 : 3200; // without it 8 busy threads take 90 W in Auto and 130 W in Game for almost the same speed
-            if (cooling == 0) return p;
-            if (cooling == 1) p.Rpm = FastRpm; else p.Fan = true;
+            if (cooling < 2) { p.Rpm = Math.Max(rpm, cooling == 1 ? FastRpm : 0); return p; } // obeyed in every mode
+            p.Fan = true; // obeyed only in custom mode: take the custom step closest in CPU power
             if (p.Perf == 5) { p.Perf = 4; p.Cpu = 0; p.Gpu = 0; }
             else if (p.Perf == 0) { p.Perf = 4; p.Cpu = 1; p.Gpu = gpu; }
             return p;
@@ -1374,17 +1385,18 @@ namespace BladeBoss
                 if (x == Machine.Known[0]) continue;
                 Machine.Now = x; Machine.CpuMhz = 5000;
                 foreach (Mode m in Enum.GetValues(typeof(Mode)))
-                    for (byte gpu = 0; gpu < 3; gpu++) for (int cooling = 0; cooling < 3; cooling++) for (int bits = 0; bits < 8; bits++)
+                    for (byte gpu = 0; gpu < 3; gpu++) for (int cooling = 0; cooling < 3; cooling++) for (int bits = 0; bits < 8; bits++) for (byte fan = 0; fan < 5; fan++)
                     {
                         bool boosted = (bits & 1) != 0; Machine.NoFanControl = (bits & 2) != 0;
-                        Profile p = Profile.Of(m, boosted, gpu, cooling); if ((bits & 4) != 0) p = p.Trimmed(2);
+                        int rpm = Profile.Rpms(fan); bool full = cooling == 2, hand = rpm > 0 && x.AnySpeed && !full; Profile p = Profile.Of(m, boosted, gpu, cooling, rpm); if ((bits & 4) != 0) p = p.Trimmed(2);
                         bool ok = p.Perf == 0 || (p.Perf == 5 && x.Silent) || (p.Perf == 4 && x.Custom) || (p.Perf == 1 && x.Gaming);
                         ok &= p.Cpu <= (x.Boost ? 3 : 2) && p.Gpu <= 2 && !(x.NotBothHigh && p.Cpu == 2 && p.Gpu == 2);
                         ok &= !p.Fan || (x.FullFans && p.Perf == 4);
-                        ok &= p.Rpm == 0 || (!x.FullFans && p.Rpm >= 3800 && p.Rpm <= 5500 && (p.Perf < 2 || (p.Perf == 4 && x.FixedInCustom)));
-                        ok &= (cooling == 2 && !Machine.NoFanControl) == (p.Fan || p.Rpm > 0);
+                        ok &= p.Rpm == 0 || ((hand ? p.Rpm == rpm && rpm < x.MaxRpm : !x.FullFans && p.Rpm == x.MaxRpm) && (p.Perf < 2 || (p.Perf == 4 && x.FixedInCustom)));
+                        ok &= ((full || hand) && !Machine.NoFanControl) == (p.Fan || p.Rpm > 0);
+                        ok &= !hand || m == Mode.Quiet || p.Perf == ((bits & 4) != 0 ? Profile.Of(m, boosted, gpu, 0).Trimmed(2) : Profile.Of(m, boosted, gpu, 0)).Perf; // the speed alone never takes power away
                         ok &= p.CapP >= 2800 && p.CapP <= 4200 && (p.CapE == 0 || p.CapE <= 3400);
-                        count++; if (!ok && wrong == "") wrong = x.Sku + " " + m + " gpu " + gpu + " cooling " + cooling + " bits " + bits;
+                        count++; if (!ok && wrong == "") wrong = x.Sku + " " + m + " gpu " + gpu + " cooling " + cooling + " bits " + bits + " fan " + fan;
                     }
             }
             Machine.NoFanControl = false;
@@ -1433,6 +1445,7 @@ namespace BladeBoss
             GameLoad.Scene(1, out sc, out sg);
             Check("the test plays three equal laps, the processor climbs and then the graphics card rests", scenes == " 25/100 50/100 75/100 100/50 25/100 50/100 75/100 100/50 25/100 50/100 75/100 100/50" && sc == 1 && sg == 0.5);
             Check("each mode keeps its own fan choice", Profile.Fans(Profile.Fans("1010")) == "1010" && Profile.Fans(Profile.Fans("0000")) == "0000");
+            Check("fan speeds are remembered too, a broken digit is not", Profile.Fans(Profile.Fans("2340")) == "2340" && Profile.Fans(Profile.Fans("5x01")) == "0001" && Profile.Rpms(0) + Profile.Rpms(1) == 0 && Profile.Rpms(2) == 3500 && Profile.Rpms(4) == 4500);
             Check("the fan choice of version 1.0.0 is understood", Profile.Fans(Profile.Fans("max")) == "1111" && Profile.Fans(Profile.Fans("auto")) == "0001");
             Profile q = Profile.Of(Mode.Auto, false, 0, 0);
             Check("calm auto stays balanced with any gpu level", q.Perf == 0 && Profile.Of(Mode.Auto, false, 2, 0).Perf == 0);
@@ -1482,7 +1495,10 @@ namespace BladeBoss
             g = new FanGuard(); g.Step(95, 60, 1);
             Check("no reading changes nothing", !g.Step(-1, 0, 1) && g.Level == 2);
             Profile f = Profile.Of(Mode.Quiet, false, 0, 1);
-            Check("fast fans in quiet: custom, lowest power, fixed speed", f.Perf == 4 && f.Cpu == 0 && f.Rpm == Profile.FastRpm && !f.Fan && f.CapP == 3200);
+            Check("fast fans in quiet keep its power", f.Perf == 5 && f.Rpm == Profile.FastRpm && !f.Fan && f.CapP == 3200);
+            bool kept = true; foreach (Mode m in Enum.GetValues(typeof(Mode))) for (int i = 0; i < 2; i++) foreach (int rpm in Profile.Speeds) { Profile a = Profile.Of(m, i == 1, 1, 0), z = Profile.Of(m, i == 1, 1, 0, rpm); kept &= z.Rpm == rpm && !z.Fan && z.Perf == a.Perf && z.Cpu == a.Cpu && z.Gpu == a.Gpu && z.CapP == a.CapP; }
+            Check("a fan speed by hand changes nothing else in any mode", kept);
+            Check("heat raises it and never lowers it", Profile.Of(Mode.Auto, true, 0, 1, 3500).Rpm == Profile.FastRpm && Profile.Of(Mode.Auto, true, 0, 1, 4500).Rpm == 4500 && Profile.Of(Mode.Auto, true, 0, 2, 3500).Fan);
             WorkTimer h = new WorkTimer(); bool left = false;
             for (int i = 0; i < 1800; i++) left |= h.Step(false, 70, 2);
             Check("an hour of load that is not a build keeps work mode", !left);

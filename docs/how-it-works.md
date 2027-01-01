@@ -12,7 +12,7 @@ Everything here was measured on one laptop, except the section about other model
 | Work | custom 3/X | ~93 W | 4.0 / 3.2 | performance |
 | Game | custom 3/X | ~109 W | 4.4 / 3.2 | performance |
 
-X is the GPU level (0, 1, 2), remembered for each mode, like full fans. Game starts with level 2 and full fans, the others with level 0 and
+X is the GPU level (0, 1, 2), remembered for each mode, like the fans. Game starts with level 2 and full fans, the others with level 0 and
 automatic fans (`Profile.DefaultGpu`, `Profile.DefaultFan`). Under full GPU load the card holds 123 / 132 / 143 W (balanced 144,
 silent 120), so the levels are soft and don't change idle power. The driver's own limit floats because of Dynamic Boost, so
 the window shows measured numbers (`Profile.GpuWatts`).
@@ -158,8 +158,12 @@ temperature that lowers the power. A separate Intel overclocking page can set po
 | CPU 84 °C or GPU 78 °C for 5 s | 4200 rpm |
 | CPU 90 °C or GPU 83 °C, or still warm after 40 s | full speed |
 | below those warm limits for 20 s | back to 4200 rpm |
-| CPU below 78 °C and GPU below 74 °C for 20 s | back to the laptop's own control |
+| CPU below 78 °C and GPU below 74 °C for 20 s | back to the laptop's own control, or to the speed chosen by hand |
 | CPU 95 °C for 5 s (98 °C in Game, it is meant to hold its clock) | clock caps 3800 / 2800 until 30 s below 82 °C. Game first drops to 4200 / 3200, and goes further down after 5 more seconds at 98 °C |
+
+A speed chosen by hand (`Profile.Speeds`: 3500, 4000, 4500 rpm) is the lowest one: the steps above only raise it. Slower speeds are not
+offered. Automatic fans already rest at 2500-3000 rpm, and if the program dies, the fans must stay fast. Auto with 4000 rpm under the
+built-in load: 4200 rpm at 85 °C, full speed at 90 °C, 40 s after the load back to 4000.
 
 The process runs at high priority. Without that it reacted 5-14 s late under full load.
 
@@ -223,6 +227,8 @@ speed, `0x0D07` for the CPU and GPU levels of custom mode. What differs is in th
   with small cores, `PROCFREQMAX2` where there are three kinds.
 - `FanGuard` uses only its last step there, full speed. Most models take a fixed speed only in balanced, so custom mode gives way
   until the laptop is cooler. The laptop reports its highest speed (`0x0D83`), and the program never sets less than the fans already do.
+- The speed chosen by hand works where it doesn't take the power mode away (`Model.AnySpeed`): the models that obey it in custom mode and
+  the ones without custom mode, 16 of 39. On the others its button is grey.
 - A fan command that doesn't hold after all attempts is given up: `Machine.NoFanControl`, the laptop runs its own fans.
 - On battery these models have modes of their own. The program gives the fans back and changes nothing.
 
@@ -241,7 +247,16 @@ ran on the author's laptop in every mode, calm, loaded and hot. That proves the 
 
 - Temperatures: command `0x0D85` (reply: 2, CPU, GPU). Fan speed: `0x0D88`, in steps of 100 rpm. No admin rights needed.
 - Full fan speed: `0x070F`. The controller obeys it only in custom mode. In balanced and silent it confirms the command and does
-  nothing, so with fast fans Auto runs as custom 1/X and Quiet as custom 0/0 (about 40 W).
+  nothing, so with full fans Auto runs as custom 1/X and Quiet as custom 0/0 (about 40 W).
+- Fixed fan speed: `0x0D02` switches a fan to manual, `0x0D01` sets its speed, in every mode. Switch both fans first and set the speeds
+  after that: the switch puts the other fan back to the default speed, and reading the target back does not show it. The range comes
+  from `0x0D83`:
+
+| Mode | Lowest | Default | Highest |
+|---|---|---|---|
+| balanced, silent | 2000 rpm | 3500 rpm | 5000 rpm |
+| custom | 3900 rpm | 4400 rpm | 5200 rpm |
+
 - The controller sometimes confirms a write and silently rolls it back. The mode is checked right after the write and every 10 s.
 
 ## Background processes
