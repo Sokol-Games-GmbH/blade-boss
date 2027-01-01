@@ -46,7 +46,7 @@ Sokol Games
 
 | What you need | Usually | In Blade Boss |
 |---|---|---|
-| Modes and fans | Razer Synapse | four modes, the graphics level, automatic fans or full speed with one button |
+| Modes and fans | Razer Synapse | four modes, the graphics level, automatic fans, a speed of your choice or full speed with one button |
 | Clock limits against the heat | ThrottleStop | built into every mode, nothing to tune |
 | Temperatures | HWMonitor or another sensor program | processor, graphics card, graphics memory and drives; memory sticks and chipset with an [optional driver](docs/how-it-works.md#memory-sticks-and-chipset-optional) |
 
@@ -68,7 +68,7 @@ this processor.
 
 Two more things are simpler here. You don't have to pick power values yourself: there are four modes, and each has sensible limits.
 And you can turn the fans to full speed in any mode, also in Quiet and Auto, with one button, and the mode remembers it. In
-Synapse we found that switch only in the Custom mode.
+Synapse we found that switch only in the Custom mode. Between automatic and full there are three more speeds: 3500, 4000 and 4500 rpm.
 
 What we measured on our Blade 16 (i9-13950HX, RTX 4090): the top setting in Synapse (Custom, CPU Boost, GPU High, automatic fans)
 against Game in Blade Boss.
@@ -144,6 +144,10 @@ In our tests Auto took 59-71 W, Work 63-105 W and Game 80-121 W. The first secon
   Game keeps its clock longer and gives way only at 98 °C.
 - Game switches the graphics to High and the fans to full speed by itself. The other modes start with Low and automatic fans.
 - You can change the fans and the GPU power level by hand in any mode, and each mode remembers your choice.
+- The fan button with a number holds 3500, 4000 or 4500 rpm, press it again for the next speed. It is the lowest speed: if the laptop
+  gets hot, the fans still go higher, and come back when it has cooled. In Work, in Game and under a long load the laptop itself
+  doesn't go below 3900 rpm with a fixed speed, so 3500 means 3900 there. The button is grey on the models where a fixed speed would
+  cost you the power mode.
 - The window shows load, temperature, watts and clocks of the CPU and the GPU, and the fan speed.
   Under the GPU is its memory, which can be hotter than the GPU itself, even at rest. Under the CPU are the drives. With an optional driver
   the memory sticks and the chipset take their place, see [how it works](docs/how-it-works.md#memory-sticks-and-chipset-optional). The graph keeps the load and

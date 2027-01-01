@@ -19,8 +19,8 @@ namespace BladeBoss
     // What the window shows; filled by Tray every tick.
     sealed class View
     {
-        public Mode Mode; public bool Boosted, AutoStart, Error, FanMax, NoLevels, NoFans; // No...: this laptop does not have it
-        public byte GpuLevel;
+        public Mode Mode; public bool Boosted, AutoStart, Error, NoLevels, NoFans, NoSpeeds; // No...: this laptop does not have it
+        public byte GpuLevel, Fan, Speed; // Fan: see Profile.Speeds, Speed: the one on the button
         public int Load, Temp = -1; public double Watts = -1, Ghz = -1, MaxWatts = -1, MaxGhz = -1;
         public int GpuLoad = -1, GpuTemp = -1; public double GpuWatts = -1, GpuGhz = -1, GpuMaxWatts = -1, GpuMaxGhz = -1;
         public int[] Board; public int[][] Drives = new int[0][]; // {chipset, memory stick...} or null, {degrees C, limit} for each drive
@@ -45,13 +45,13 @@ namespace BladeBoss
         readonly Dictionary<string, Font> fonts = new Dictionary<string, Font>();
         readonly Rectangle[] modes = { new Rectangle(M, 468, Col, 50), new Rectangle(Second, 468, Col, 50), new Rectangle(M, 528, Col, 50), new Rectangle(Second, 528, Col, 50) };
         readonly Rectangle[] levels = { new Rectangle(156, 596, 74, 38), new Rectangle(239, 596, 74, 38), new Rectangle(322, 596, 74, 38) };
-        readonly Rectangle[] fans = { new Rectangle(156, 644, 115, 38), new Rectangle(281, 644, 115, 38) };
+        readonly Rectangle[] fans = { new Rectangle(156, 644, 74, 38), new Rectangle(239, 644, 74, 38), new Rectangle(322, 644, 74, 38) };
         readonly Rectangle close = new Rectangle(W - 48, 0, 48, 48), auto = new Rectangle(M, 714, Inner, 32), version = new Rectangle(188, 14, 50, 28), update = new Rectangle(242, 14, 90, 26);
         readonly Rectangle test = new Rectangle(324, 313, 58, 24), back = new Rectangle(246, 313, 70, 24); // the test button never moves
         Bitmap logo;
-        int hot = -1; // 0..3 modes, 4 close, 5 autostart, 6..8 gpu level, 9..10 fans, 11 version, 12 update, 13 test or stop, 14 back to the graph
+        int hot = -1; // 0..3 modes, 4 close, 5 autostart, 6..8 gpu level, 9..11 fans, 12 version, 13 update, 14 test or stop, 15 back to the graph
         Point grab; bool dragging;
-        public Action<Mode> Chosen; public Action<byte> LevelChosen; public Action<bool> FanChosen; public Action AutoClicked, VersionClicked, UpdateClicked, TestClicked, BackClicked; public Action<Point> Moved;
+        public Action<Mode> Chosen; public Action<byte> LevelChosen; public Action<int> FanChosen; public Action AutoClicked, VersionClicked, UpdateClicked, TestClicked, BackClicked; public Action<Point> Moved;
 
         public Panel(View view, Icon icon)
         {
@@ -98,17 +98,19 @@ namespace BladeBoss
         bool Results { get { return v.ShowResult && v.TestLeft < 0 && v.Results.Count > 0; } }
         static Rectangle Grow(Rectangle r) { r.Inflate(3, 5); return r; } // small buttons are easier to hit
 
+        bool FanWorks(int i) { return i == 0 || (!v.NoFans && (i == 2 || !v.NoSpeeds)); }
+
         int Hit(Point p)
         {
             Point l = new Point((int)(p.X / k), (int)(p.Y / k));
             if (close.Contains(l)) return 4;
-            if (v.Update != "" && v.Note == "" && update.Contains(l)) return 12;
-            if (version.Contains(l)) return 11;
-            if (Grow(test).Contains(l)) return 13;
-            if (Results && Grow(back).Contains(l)) return 14;
+            if (v.Update != "" && v.Note == "" && update.Contains(l)) return 13;
+            if (version.Contains(l)) return 12;
+            if (Grow(test).Contains(l)) return 14;
+            if (Results && Grow(back).Contains(l)) return 15;
             for (int i = 0; i < 4; i++) if (modes[i].Contains(l)) return i;
             if (v.Mode != Mode.Quiet && !v.NoLevels) for (int i = 0; i < 3; i++) if (levels[i].Contains(l)) return 6 + i;
-            for (int i = 0; i < (v.NoFans ? 1 : 2); i++) if (fans[i].Contains(l)) return 9 + i;
+            for (int i = 0; i < 3; i++) if (FanWorks(i) && fans[i].Contains(l)) return 9 + i;
             return auto.Contains(l) ? 5 : -1;
         }
         protected override void OnMouseMove(MouseEventArgs e)
@@ -135,11 +137,11 @@ namespace BladeBoss
             int h = Hit(e.Location);
             if (h == 4) Hide();
             else if (h == 5) { if (AutoClicked != null) AutoClicked(); }
-            else if (h == 12) { if (UpdateClicked != null) UpdateClicked(); }
-            else if (h == 11) { if (VersionClicked != null) VersionClicked(); }
-            else if (h == 13) { if (TestClicked != null) TestClicked(); }
-            else if (h == 14) { if (BackClicked != null) BackClicked(); }
-            else if (h >= 9) { if (FanChosen != null) FanChosen(h == 10); }
+            else if (h == 13) { if (UpdateClicked != null) UpdateClicked(); }
+            else if (h == 12) { if (VersionClicked != null) VersionClicked(); }
+            else if (h == 14) { if (TestClicked != null) TestClicked(); }
+            else if (h == 15) { if (BackClicked != null) BackClicked(); }
+            else if (h >= 9) { if (FanChosen != null) FanChosen(h - 9); }
             else if (h >= 6) { if (LevelChosen != null) LevelChosen((byte)(h - 6)); }
             else if (h >= 0 && Chosen != null) Chosen((Mode)h);
             Invalidate();
@@ -191,10 +193,10 @@ namespace BladeBoss
             if (logo == null || logo.Width != px) { if (logo != null) logo.Dispose(); logo = Logo.Draw(px, Green); }
             g.DrawImage(logo, new RectangleF(M - 2, 18, 42, 42));
             Say(g, "BLADE BOSS", 18, true, Green, new RectangleF(74, 14, 112, 26), StringAlignment.Near);
-            Say(g, v.Note != "" ? v.Note : "v" + App.Version, 14, false, hot == 11 ? Color.White : Dim, new RectangleF(version.X, 15, 146, 26), StringAlignment.Near);
+            Say(g, v.Note != "" ? v.Note : "v" + App.Version, 14, false, hot == 12 ? Color.White : Dim, new RectangleF(version.X, 15, 146, 26), StringAlignment.Near);
             if (v.Update != "" && v.Note == "")
             {
-                Fill(g, hot == 12 ? Color.White : Green, update);
+                Fill(g, hot == 13 ? Color.White : Green, update);
                 Say(g, L.T("UPDATE", "ОБНОВИТЬ"), 14, true, Color.Black, update, StringAlignment.Center);
             }
             using (Pen p = new Pen(hot == 4 ? Color.White : Dim, 1.8f)) { g.DrawLine(p, W - 37, 21, W - 24, 34); g.DrawLine(p, W - 24, 21, W - 37, 34); }
@@ -218,7 +220,12 @@ namespace BladeBoss
             Say(g, L.T("Fans", "Вентиляторы"), 15, false, Dim, new RectangleF(M, 642, 128, 20), StringAlignment.Near);
             // one number: the two fans always run within 100-200 rpm of each other
             Say(g, v.Fan1 < 0 ? "—" : Math.Max(v.Fan1, v.Fan2) + " " + L.T("rpm", "об/мин"), 15, true, Color.White, new RectangleF(M, 663, 128, 20), StringAlignment.Near);
-            for (int i = 0; i < 2; i++) Button(g, fans[i], 9 + i, (v.FanMax && !v.NoFans) == (i == 1), v.NoFans && i == 1, i == 0 ? L.T("AUTO", "АВТО") : L.T("MAX", "МАКС"), 15);
+            int chosen = v.Fan == 0 ? 0 : v.Fan == 1 ? 2 : 1;
+            if (!FanWorks(chosen)) chosen = 0;
+            string[] fanNames = { L.T("AUTO", "АВТО"), Profile.Rpms(v.Speed).ToString(), L.T("MAX", "МАКС") };
+            for (int i = 0; i < 3; i++) Button(g, fans[i], 9 + i, chosen == i, !FanWorks(i), fanNames[i], 15);
+            for (int i = 0; i < Profile.Speeds.Length; i++) // small marks: this button has steps
+                Fill(g, i == v.Speed - 2 ? (chosen == 1 ? Color.Black : FanWorks(1) ? Color.White : Off) : chosen == 1 ? Color.FromArgb(40, 140, 24) : Edge, new RectangleF(fans[1].X + 21 + 12 * i, fans[1].Bottom - 7, 8, 2));
 
             Say(g, v.Alert, 14, false, v.Error || v.Hot ? Red : Color.White, new RectangleF(M, 691, Inner, 20), StringAlignment.Near);
             Say(g, L.T("Start with Windows", "Запуск с Windows"), 15, false, hot == 5 ? Color.White : Dim, new RectangleF(M, 714, 300, 32), StringAlignment.Near);
@@ -425,7 +432,7 @@ namespace BladeBoss
         readonly PerformanceCounter watts, speed;
         Mode mode = Mode.Auto;
         readonly byte[] gpuLevel = new byte[4]; // every mode remembers its own
-        bool[] fanMax = new bool[4]; // full fans by choice, every mode remembers its own
+        byte[] fan = new byte[4]; readonly byte[] speedOf = { 2, 2, 2, 2 }; // the fans and the number on their middle button, every mode remembers its own
         bool pending = true, mains = Power.OnMains;
         int retryIn, checkIn, lost, hotCpu, hotGpu, updateIn = FirstUpdateCheck, noteFor;
         bool checking;
@@ -444,7 +451,8 @@ namespace BladeBoss
             for (int i = 0; i < 4; i++) gpuLevel[i] = Profile.DefaultGpu((Mode)i);
             try { string g = File.ReadAllText(GpuFile).Trim(); for (int i = 0; i < 4; i++) if (g[i] >= '0' && g[i] <= '2') gpuLevel[i] = (byte)(g[i] - '0'); } catch (Exception) { }
             string savedFans = ""; try { savedFans = File.ReadAllText(FanFile); } catch (Exception) { }
-            fanMax = Profile.Fans(savedFans);
+            fan = Profile.Fans(savedFans);
+            for (int i = 0; i < 4; i++) if (fan[i] >= 2) speedOf[i] = fan[i];
             watts = Counter("Energy Meter", "Power", "RAPL_Package0_PKG");
             speed = Counter("Processor Information", "% Processor Performance", "_Total");
 
@@ -618,12 +626,15 @@ namespace BladeBoss
             Tick();
         }
 
-        void ChooseFan(bool max)
+        // 0 automatic, 1 the speed on the button and, pressed again, the next one, 2 full speed
+        void ChooseFan(int button)
         {
             if (test != null) StopTest("the fans were changed");
-            fanMax[(int)mode] = max;
+            int m = (int)mode;
+            if (button == 1 && fan[m] >= 2) speedOf[m] = (byte)(2 + (fan[m] - 1) % Profile.Speeds.Length);
+            fan[m] = button == 0 ? (byte)0 : button == 2 ? (byte)1 : speedOf[m];
             pending = true; retryIn = 0; lost = 0;
-            Write(FanFile, Profile.Fans(fanMax));
+            Write(FanFile, Profile.Fans(fan));
             Tick();
         }
 
@@ -650,7 +661,7 @@ namespace BladeBoss
             catch (Exception e) { Log("test: " + e.Message); Note(L.T("test failed", "тест не запустился"), 6); return; }
             test = p; testEnd = DateTime.UtcNow.AddSeconds(TestSeconds); testDone = false;
             testCard = testCpu = testGpu = testFan = testTicks = 0; testWatts = testCardWatts = 0;
-            testSetup = Setup(false); testSetupPlain = Setup(true) + ", fans " + (FanMax ? "max" : "auto");
+            testSetup = Setup(false); testSetupPlain = Setup(true) + ", fans " + (FanMax ? "max" : Rpm > 0 ? Rpm + " rpm" : "auto");
             view.TestLeft = TestSeconds; view.ShowResult = false;
             Log("test started: " + testSetupPlain);
             Refresh(view.Load);
@@ -695,8 +706,9 @@ namespace BladeBoss
             Refresh(view.Load);
         }
 
-        bool FanMax { get { return fanMax[(int)mode]; } }
-        Profile Wanted { get { Profile p = Profile.Of(mode, Boosted, gpuLevel[(int)mode], FanMax ? 2 : guard.Level); return guard.Trim ? p.Trimmed(guard.Cut) : p; } }
+        bool FanMax { get { return fan[(int)mode] == 1; } }
+        int Rpm { get { return Profile.Rpms(fan[(int)mode]); } } // chosen by hand, 0: none
+        Profile Wanted { get { Profile p = Profile.Of(mode, Boosted, gpuLevel[(int)mode], FanMax ? 2 : guard.Level, Rpm); return guard.Trim ? p.Trimmed(guard.Cut) : p; } }
 
         void OnPower(object s, PowerModeChangedEventArgs e)
         {
@@ -814,7 +826,7 @@ namespace BladeBoss
 
         void Refresh(int load)
         {
-            view.Mode = mode; view.GpuLevel = gpuLevel[(int)mode]; view.FanMax = FanMax; view.NoLevels = Machine.Untested && !Machine.Now.Custom; view.NoFans = Machine.NoFanControl; view.GpuMaxWatts = Machine.Tested ? Profile.GpuWatts(mode, gpuLevel[(int)mode]) : -1; view.Boosted = Boosted; view.Load = load; view.Error = error != null || lost > 3;
+            view.Mode = mode; view.GpuLevel = gpuLevel[(int)mode]; view.Fan = fan[(int)mode]; view.Speed = speedOf[(int)mode]; view.NoSpeeds = Machine.Untested && !Machine.Now.AnySpeed; view.NoLevels = Machine.Untested && !Machine.Now.Custom; view.NoFans = Machine.NoFanControl; view.GpuMaxWatts = Machine.Tested ? Profile.GpuWatts(mode, gpuLevel[(int)mode]) : -1; view.Boosted = Boosted; view.Load = load; view.Error = error != null || lost > 3;
             if (watts != null) try { view.Watts = watts.NextValue() / 1000; } catch (Exception) { view.Watts = -1; }
             bool measured = Machine.Tested; // watts are known only for the laptop they were measured on
             bool ours = Machine.Tested || (mains && !Machine.NoFanControl); // the fans listen to this program
