@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.1
+
+- At the first start a short notice asks you to close the other programs that control the power and the fans, like Razer Synapse or ThrottleStop. It is shown once, also after an update
+
 ## 1.4.0
 
 - A fan speed of your choice. The new button between AUTO and MAX holds 3500, 4000 or 4500 rpm, press it again for the next one. Each mode remembers it, and heat still raises the fans above it

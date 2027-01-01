@@ -36,7 +36,7 @@ namespace BladeBoss
     // Drawn by hand in layout units; k turns them into pixels of the screen the window is on.
     sealed class Panel : Form
     {
-        static readonly Color Back = Color.FromArgb(10, 10, 10), Card = Color.FromArgb(24, 24, 24), Hover = Color.FromArgb(40, 40, 40), Edge = Color.FromArgb(62, 62, 62), Net = Color.FromArgb(34, 34, 34),
+        internal static readonly Color Back = Color.FromArgb(10, 10, 10), Card = Color.FromArgb(24, 24, 24), Hover = Color.FromArgb(40, 40, 40), Edge = Color.FromArgb(62, 62, 62), Net = Color.FromArgb(34, 34, 34),
             Green = Color.FromArgb(68, 214, 44), Dim = Color.FromArgb(184, 184, 184), Off = Color.FromArgb(105, 105, 105), Red = Color.FromArgb(255, 110, 95), Blue = Color.FromArgb(100, 178, 255);
         const int W = 420, H = 756, M = 24, Inner = W - 2 * M, Col = 180, Second = M + Col + 12; // two columns; no text smaller than 14 units
         const int Low = 234, Step = 25, MemoryHot = 100, SticksHot = 85, ChipsetHot = 90; // Low: the lower part of a card, Step: from row to row. Hot: only the colour, the fans do not listen to it
@@ -171,8 +171,8 @@ namespace BladeBoss
                 g.DrawString(s, F(px, bold), b, r, f);
             }
         }
-        static void Fill(Graphics g, Color c, RectangleF r) { using (SolidBrush b = new SolidBrush(c)) g.FillRectangle(b, r); }
-        static void Frame(Graphics g, Color c, Rectangle r) { using (Pen p = new Pen(c, 1)) g.DrawRectangle(p, r); }
+        internal static void Fill(Graphics g, Color c, RectangleF r) { using (SolidBrush b = new SolidBrush(c)) g.FillRectangle(b, r); }
+        internal static void Frame(Graphics g, Color c, Rectangle r) { using (Pen p = new Pen(c, 1)) g.DrawRectangle(p, r); }
         void Button(Graphics g, Rectangle r, int id, bool on, bool off, string name, float px)
         {
             Fill(g, on ? Green : hot == id ? Hover : Card, r);
@@ -396,6 +396,84 @@ namespace BladeBoss
         }
     }
 
+    // Shown once, at the first start: two programs that set the power keep undoing each other's work.
+    sealed class Notice : Form
+    {
+        const int W = 420, H = 314, M = 24;
+        static readonly Rectangle Ok = new Rectangle(M, H - M - 44, W - 2 * M, 44), Cross = new Rectangle(W - 48, 0, 48, 48);
+        readonly float k;
+        readonly Font brand = Face(18, true), small = Face(14, false), plain = Face(16, false), strong = Face(16, true), key = Face(17, true);
+        Bitmap logo;
+        int hot; // 1 the button, 2 the cross
+
+        public Notice(Icon icon, Point near)
+        {
+            Text = "Blade Boss: " + L.T("before you start", "перед началом"); Icon = icon;
+            FormBorderStyle = FormBorderStyle.None; StartPosition = FormStartPosition.Manual; AutoScaleMode = AutoScaleMode.None;
+            DoubleBuffered = true; KeyPreview = true; BackColor = Panel.Back; TopMost = true; ShowInTaskbar = false;
+            Rectangle a = Screen.FromPoint(near).WorkingArea; // the middle of the screen the main window is on
+            k = Native.ScaleAt(new Point(a.X + a.Width / 2, a.Y + a.Height / 2));
+            ClientSize = new Size((int)Math.Round(W * k), (int)Math.Round(H * k));
+            Location = new Point(a.X + (a.Width - Width) / 2, a.Y + (a.Height - Height) / 2);
+        }
+
+        static Font Face(float px, bool bold) { return new Font(bold ? "Segoe UI Semibold" : "Segoe UI", px, GraphicsUnit.Pixel); }
+        int Hit(Point p) { Point l = new Point((int)(p.X / k), (int)(p.Y / k)); return Ok.Contains(l) ? 1 : Cross.Contains(l) ? 2 : 0; }
+        protected override void OnMouseMove(MouseEventArgs e) { int h = Hit(e.Location); if (h != hot) { hot = h; Cursor = h > 0 ? Cursors.Hand : Cursors.Default; Invalidate(); } }
+        protected override void OnMouseLeave(EventArgs e) { hot = 0; Invalidate(); }
+        protected override void OnMouseUp(MouseEventArgs e) { if (e.Button == MouseButtons.Left && Hit(e.Location) > 0) Close(); }
+        protected override void OnKeyDown(KeyEventArgs e) { if (e.KeyCode == Keys.Enter || e.KeyCode == Keys.Escape || e.KeyCode == Keys.Space) Close(); base.OnKeyDown(e); }
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing) { foreach (Font f in new Font[] { brand, small, plain, strong, key }) f.Dispose(); if (logo != null) logo.Dispose(); }
+            base.Dispose(disposing);
+        }
+
+        static void Say(Graphics g, string s, Font f, Color c, RectangleF r, StringAlignment h)
+        {
+            using (SolidBrush b = new SolidBrush(c))
+            using (StringFormat sf = new StringFormat(StringFormat.GenericTypographic))
+            {
+                sf.Alignment = h; sf.LineAlignment = StringAlignment.Center; sf.FormatFlags |= StringFormatFlags.NoWrap;
+                g.DrawString(s, f, b, r, sf);
+            }
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            g.ScaleTransform(k, k);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+            Panel.Frame(g, Panel.Edge, new Rectangle(0, 0, W - 1, H - 1));
+            Panel.Fill(g, Panel.Green, new RectangleF(0, 0, W, 3));
+            if (logo == null) logo = Logo.Draw((int)Math.Round(42 * k), Panel.Green);
+            g.DrawImage(logo, new RectangleF(M - 2, 18, 42, 42));
+            Say(g, "BLADE BOSS", brand, Panel.Green, new RectangleF(74, 14, 200, 26), StringAlignment.Near);
+            Say(g, L.T("Before you start", "Перед началом"), small, Panel.Dim, new RectangleF(74, 40, 250, 20), StringAlignment.Near);
+            using (Pen p = new Pen(hot == 2 ? Color.White : Panel.Dim, 1.8f)) { g.DrawLine(p, W - 37, 21, W - 24, 34); g.DrawLine(p, W - 24, 21, W - 37, 34); }
+
+            // The lines are broken by hand, like the rest of the window: the same at every scale.
+            string[] lines =
+            {
+                L.T("Blade Boss controls the power and the fans", "Blade Boss сам управляет мощностью"),
+                L.T("of the laptop by itself.", "и вентиляторами ноутбука."),
+                L.T("Other programs like it will get in its way:", "Другие такие программы будут ему мешать:"),
+                L.T("Razer Synapse, ThrottleStop and similar.", "Razer Synapse, ThrottleStop и подобные."),
+                L.T("Close them and turn off their autostart.", "Закрой их и убери из автозапуска."),
+            };
+            int y = 84;
+            for (int i = 0; i < lines.Length; i++)
+            {
+                if (i == 2 || i == 4) y += 10; // three thoughts: what it does, what gets in the way, what to do
+                Say(g, lines[i], i == 4 ? strong : plain, i == 3 ? Panel.Green : Color.White, new RectangleF(M, y, W - 2 * M, 24), StringAlignment.Near);
+                y += 24;
+            }
+            Panel.Fill(g, hot == 1 ? Color.White : Panel.Green, Ok);
+            Say(g, L.T("GOT IT", "ПОНЯТНО"), key, Color.Black, Ok, StringAlignment.Center);
+        }
+    }
+
     sealed class Tray : ApplicationContext
     {
         const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run", RunName = "BladeBoss";
@@ -429,6 +507,7 @@ namespace BladeBoss
         readonly Gpu gpu = new Gpu();
         readonly View view = new View();
         readonly Panel panel;
+        Notice notice;
         readonly PerformanceCounter watts, speed;
         Mode mode = Mode.Auto;
         readonly byte[] gpuLevel = new byte[4]; // every mode remembers its own
@@ -492,6 +571,7 @@ namespace BladeBoss
             timer.Start(); live.Start();
             Tick();
             if (open) Open();
+            ShowNotice();
         }
 
         string ModeFile { get { return Path.Combine(dir, "mode.txt"); } }
@@ -499,7 +579,21 @@ namespace BladeBoss
         string FanFile { get { return Path.Combine(dir, "fan.txt"); } }
         string LanguageFile { get { return Path.Combine(dir, "language.txt"); } }
         string WindowFile { get { return Path.Combine(dir, "window.txt"); } }
+        string NoticeFile { get { return Path.Combine(dir, "notice.txt"); } }
         void Write(string file, string text) { try { File.WriteAllText(file, text); } catch (Exception e) { Log(e.Message); } }
+
+        // Once, also after an update. Remembered only when the user closes it, not when the program or Windows does.
+        void ShowNotice()
+        {
+            if (!Machine.Supported || File.Exists(NoticeFile)) return; // on any other laptop this program changes nothing
+            notice = new Notice(current, panel.Location);
+            notice.FormClosed += delegate(object s, FormClosedEventArgs e)
+            {
+                if (e.CloseReason == CloseReason.UserClosing) { Write(NoticeFile, "seen"); Log("notice closed"); }
+                notice.Dispose(); notice = null;
+            };
+            notice.Show();
+        }
 
         // Asked once. After a yes the controller still has to answer sensibly, every time the program starts.
         void AskUntested()

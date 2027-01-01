@@ -24,7 +24,7 @@ using Microsoft.Win32.SafeHandles;
 namespace BladeBoss
 {
     // The only place with the version number: window, exe properties, `blade-cli version`, tools/release.sh.
-    static class App { public const string Version = "1.4.0"; }
+    static class App { public const string Version = "1.4.1"; }
 
     // Interface language: Russian on a Russian Windows, English everywhere else, or the choice from the tray menu.
     static class L

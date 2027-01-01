@@ -283,6 +283,8 @@ If the global "Power management mode" of the driver is "Prefer maximum performan
 - `Updates` reads `releases/latest` of this repository 20 s after the start and once a day. Drafts and pre-releases are not
   offered. A tag must look like `v1.2.3`.
 - Settings and the log are in `%LOCALAPPDATA%\BladeBoss`. If `mode.txt` lies next to the exe, that folder is used instead.
+- The notice about other power programs comes up at every start until the user closes it once (`notice.txt`), also after an update.
+  The program already works while it is open. On a laptop the program doesn't manage it is not shown.
 - `assets/blade-boss.ico` comes from `blade-cli icon assets/blade-boss.ico`, the tray icon from the same `Logo.Draw`.
 
 ## Memory sticks and chipset (optional)

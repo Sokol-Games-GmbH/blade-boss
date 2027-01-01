@@ -109,6 +109,7 @@ We are releasing it for free, just for the community, for enthusiasts like us wh
 1. Download `BladeBoss.exe` and put it anywhere you like, on the desktop or in a folder.
 2. Close Razer Synapse and ThrottleStop if you use them, and turn off their autostart. After ThrottleStop, restart the laptop.
 3. Double-click `BladeBoss.exe`. A green fan appears next to the clock, click it to open the window.
+   The first time a short notice reminds you of step 2.
 4. Turn on "Start with Windows", and the program will start by itself.
 5. Want to see the memory sticks and the chipset too? This part is optional and needs a driver. Download "Source code (zip)" from the
    [latest release](https://github.com/Sokol-Games-GmbH/blade-boss/releases/latest), unpack it, open PowerShell in that folder and run
