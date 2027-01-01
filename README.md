@@ -7,6 +7,8 @@ in games and makes it much quieter the rest of the time.
 
 [<img src="assets/download.png" width="380" alt="Download BladeBoss.exe for Windows">](https://github.com/Sokol-Games-GmbH/blade-boss/releases/latest/download/BladeBoss.exe)
 
+The app speaks nine languages: English, Русский, Deutsch, Français, Español, Português, 中文, 日本語 and 한국어.
+
 I have used Razer Blades for many years. They are powerful, very well made premium laptops in a stylish, very thin aluminium case.
 And they have always had the same problem: all that expensive hardware runs into heat.
 
