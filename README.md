@@ -160,7 +160,8 @@ In our tests Auto took 59-71 W, Work 63-105 W and Game 80-121 W. The first secon
 - If something needs attention, a short message appears in the window: the laptop is hot, it runs on battery, or another program
   changes the mode.
 - Work goes back to Auto after about 10 calm minutes. It also gives compilers normal priority.
-- English and Russian. It follows the Windows language, or you can choose in the tray menu.
+- Nine languages: English, Russian, German, French, Spanish, Portuguese, Chinese, Japanese and Korean. It follows the Windows language,
+  or you can choose in the tray menu.
 
 <img src="assets/test.png" width="420" alt="Test result: CPU and GPU temperature, FPS and FPS in the worst moments, the last run in white and the one before in grey">
 

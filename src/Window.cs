@@ -42,7 +42,6 @@ namespace BladeBoss
         const int Low = 234, Step = 25, MemoryHot = 100, SticksHot = 85, ChipsetHot = 90; // Low: the lower part of a card, Step: from row to row. Hot: only the colour, the fans do not listen to it
         float k;
         readonly View v;
-        readonly Dictionary<string, Font> fonts = new Dictionary<string, Font>();
         readonly Rectangle[] modes = { new Rectangle(M, 468, Col, 50), new Rectangle(Second, 468, Col, 50), new Rectangle(M, 528, Col, 50), new Rectangle(Second, 528, Col, 50) };
         readonly Rectangle[] levels = { new Rectangle(156, 596, 74, 38), new Rectangle(239, 596, 74, 38), new Rectangle(322, 596, 74, 38) };
         readonly Rectangle[] fans = { new Rectangle(156, 644, 74, 38), new Rectangle(239, 644, 74, 38), new Rectangle(322, 644, 74, 38) };
@@ -147,18 +146,11 @@ namespace BladeBoss
             Invalidate();
         }
 
-        Font F(float px, bool bold)
-        {
-            string key = px + (bold ? "b" : "");
-            Font f;
-            if (!fonts.TryGetValue(key, out f)) fonts[key] = f = new Font(bold ? "Segoe UI Semibold" : "Segoe UI", px, GraphicsUnit.Pixel);
-            return f;
-        }
         // A long line loses its last parts, the model name always stays.
         string Fit(Graphics g, string s, float px, float room)
         {
             const string Dot = "  ·  ";
-            while (s.LastIndexOf(Dot) > 0 && g.MeasureString(s, F(px, false), 9999, StringFormat.GenericTypographic).Width > room) s = s.Substring(0, s.LastIndexOf(Dot));
+            while (s.LastIndexOf(Dot) > 0 && g.MeasureString(s, Faces.Of(px, false, s), 9999, StringFormat.GenericTypographic).Width > room) s = s.Substring(0, s.LastIndexOf(Dot));
             return s;
         }
         void Say(Graphics g, string s, float px, bool bold, Color c, RectangleF r, StringAlignment h)
@@ -168,7 +160,7 @@ namespace BladeBoss
             {
                 f.Alignment = h; f.LineAlignment = StringAlignment.Center;
                 f.FormatFlags |= StringFormatFlags.NoWrap;
-                g.DrawString(s, F(px, bold), b, r, f);
+                g.DrawString(s, Faces.Of(px, bold, s), b, r, f);
             }
         }
         internal static void Fill(Graphics g, Color c, RectangleF r) { using (SolidBrush b = new SolidBrush(c)) g.FillRectangle(b, r); }
@@ -274,7 +266,7 @@ namespace BladeBoss
         void Row(Graphics g, int x, int y, double now, string format, string unit, string word, double max)
         {
             if (now < 0) return;
-            IFormatProvider f = System.Globalization.CultureInfo.GetCultureInfo(L.Ru ? "ru-RU" : "en-US");
+            IFormatProvider f = L.Numbers;
             Say(g, now.ToString(format, f), 17, true, Color.White, new RectangleF(x + 14, y, 32, 22), StringAlignment.Near);
             Say(g, unit, 15, false, Dim, new RectangleF(x + 47, y, 32, 22), StringAlignment.Near);
             if (max > 0) Say(g, word + max.ToString(format, f), 15, false, Dim, new RectangleF(x + 90, y, Col - 104, 22), StringAlignment.Far);
@@ -325,7 +317,7 @@ namespace BladeBoss
                     part.Clear();
                 }
                 if (!any) return;
-                string word = L.T("Fans", "Вентиляторы"); int width = L.Ru ? 90 : 34;
+                string word = L.T("Fans", "Вентиляторы"); int width = (int)Math.Ceiling(g.MeasureString(word, Faces.Of(14, false, word), 9999, StringFormat.GenericTypographic).Width) + 3;
                 g.DrawLine(p, legendRight - width - 28, legendY + 11, legendRight - width - 6, legendY + 11);
                 Say(g, word, 14, false, Color.White, new RectangleF(legendRight - width, legendY, width, 20), StringAlignment.Far);
             }
@@ -399,15 +391,23 @@ namespace BladeBoss
     // Shown once, at the first start: two programs that set the power keep undoing each other's work.
     sealed class Notice : Form
     {
-        const int W = 420, H = 372, M = 24;
-        static readonly Rectangle Ok = new Rectangle(M, H - M - 44, W - 2 * M, 44), Cross = new Rectangle(W - 48, 0, 48, 48);
+        const int W = 420, M = 24, First = 80, Tall = 25, Row = 24, Key = 44; // First: where the text starts. Tall: a line of the main sentence. Key: the button
+        static readonly Rectangle Cross = new Rectangle(W - 48, 0, 48, 48);
+        // What to do comes first, as a calm sentence and not as a warning: no capitals, no orders. Then which programs, why, and one more thing.
+        // The lines are broken by hand, like the rest of the window: the same at every scale. Every language has its own number of lines.
+        readonly string[] main = L.T("Before using Blade Boss, please close\nthe other programs that control\nthe power and the fans.", "Перед началом использования Blade Boss\nнеобходимо закрыть остальные программы,\nконтролирующие питание и вентиляторы.").Split('\n');
+        readonly string which = L.T("Razer Synapse, ThrottleStop and similar.", "Razer Synapse, ThrottleStop и подобные.");
+        readonly string[] why = L.T("Blade Boss does this itself. Two programs\nat the same time get in each other's way.", "Blade Boss делает это сам. Две программы\nодновременно мешают друг другу.").Split('\n');
+        readonly string also = L.T("It is best to turn off their autostart too.", "Их автозапуск тоже лучше отключить.");
+        readonly int H; readonly Rectangle ok;
         readonly float k;
-        readonly Font brand = Face(18, true), head = Face(17, true), plain = Face(16, false), key = Face(17, true);
         Bitmap logo;
         int hot; // 1 the button, 2 the cross
 
         public Notice(Icon icon, Point near)
         {
+            H = First + main.Length * Tall + 12 + Row + 10 + why.Length * Row + 10 + Row + 20 + Key + M;
+            ok = new Rectangle(M, H - M - Key, W - 2 * M, Key);
             Text = "Blade Boss: " + L.T("before you start", "перед началом"); Icon = icon;
             FormBorderStyle = FormBorderStyle.None; StartPosition = FormStartPosition.Manual; AutoScaleMode = AutoScaleMode.None;
             DoubleBuffered = true; KeyPreview = true; BackColor = Panel.Back; TopMost = true; ShowInTaskbar = false;
@@ -417,27 +417,23 @@ namespace BladeBoss
             Location = new Point(a.X + (a.Width - Width) / 2, a.Y + (a.Height - Height) / 2);
         }
 
-        static Font Face(float px, bool bold) { return new Font(bold ? "Segoe UI Semibold" : "Segoe UI", px, GraphicsUnit.Pixel); }
-        int Hit(Point p) { Point l = new Point((int)(p.X / k), (int)(p.Y / k)); return Ok.Contains(l) ? 1 : Cross.Contains(l) ? 2 : 0; }
+        int Hit(Point p) { Point l = new Point((int)(p.X / k), (int)(p.Y / k)); return ok.Contains(l) ? 1 : Cross.Contains(l) ? 2 : 0; }
         protected override void OnMouseMove(MouseEventArgs e) { int h = Hit(e.Location); if (h != hot) { hot = h; Cursor = h > 0 ? Cursors.Hand : Cursors.Default; Invalidate(); } }
         protected override void OnMouseLeave(EventArgs e) { hot = 0; Invalidate(); }
         protected override void OnMouseUp(MouseEventArgs e) { if (e.Button == MouseButtons.Left && Hit(e.Location) > 0) Close(); }
         protected override void OnKeyDown(KeyEventArgs e) { if (e.KeyCode == Keys.Enter || e.KeyCode == Keys.Escape || e.KeyCode == Keys.Space) Close(); base.OnKeyDown(e); }
-        protected override void Dispose(bool disposing)
-        {
-            if (disposing) { foreach (Font f in new Font[] { brand, head, plain, key }) f.Dispose(); if (logo != null) logo.Dispose(); }
-            base.Dispose(disposing);
-        }
+        protected override void Dispose(bool disposing) { if (disposing && logo != null) logo.Dispose(); base.Dispose(disposing); }
 
-        static void Say(Graphics g, string s, Font f, Color c, RectangleF r, StringAlignment h)
+        static void Say(Graphics g, string s, float px, bool bold, Color c, RectangleF r, StringAlignment h)
         {
             using (SolidBrush b = new SolidBrush(c))
             using (StringFormat sf = new StringFormat(StringFormat.GenericTypographic))
             {
                 sf.Alignment = h; sf.LineAlignment = StringAlignment.Center; sf.FormatFlags |= StringFormatFlags.NoWrap;
-                g.DrawString(s, f, b, r, sf);
+                g.DrawString(s, Faces.Of(px, bold, s), b, r, sf);
             }
         }
+        static int Line(Graphics g, string s, float px, bool bold, Color c, int y, int tall) { Say(g, s, px, bold, c, new RectangleF(M, y, W - 2 * M, tall), StringAlignment.Near); return y + tall; }
 
         protected override void OnPaint(PaintEventArgs e)
         {
@@ -449,32 +445,16 @@ namespace BladeBoss
             Panel.Fill(g, Panel.Green, new RectangleF(0, 0, W, 3));
             if (logo == null) logo = Logo.Draw((int)Math.Round(42 * k), Panel.Green);
             g.DrawImage(logo, new RectangleF(M - 2, 18, 42, 42));
-            Say(g, "BLADE BOSS", brand, Panel.Green, new RectangleF(74, 18, 200, 42), StringAlignment.Near); // the name alone: a line under it reads as a part of the logo
+            Say(g, "BLADE BOSS", 18, true, Panel.Green, new RectangleF(74, 18, 200, 42), StringAlignment.Near); // the name alone: a line under it reads as a part of the logo
             using (Pen p = new Pen(hot == 2 ? Color.White : Panel.Dim, 1.8f)) { g.DrawLine(p, W - 37, 21, W - 24, 34); g.DrawLine(p, W - 24, 21, W - 37, 34); }
 
-            // What to do comes first, as a calm sentence and not as a warning: no capitals, no orders. Then which programs, why, and one more thing.
-            // The lines are broken by hand, like the rest of the window: the same at every scale.
-            string[] lines =
-            {
-                L.T("Before using Blade Boss, please close", "Перед началом использования Blade Boss"),
-                L.T("the other programs that control", "необходимо закрыть остальные программы,"),
-                L.T("the power and the fans.", "контролирующие питание и вентиляторы."),
-                L.T("Razer Synapse, ThrottleStop and similar.", "Razer Synapse, ThrottleStop и подобные."),
-                L.T("Blade Boss does this itself. Two programs", "Blade Boss делает это сам. Две программы"),
-                L.T("at the same time get in each other's way.", "одновременно мешают друг другу."),
-                L.T("It is best to turn off their autostart too.", "Их автозапуск тоже лучше отключить."),
-            };
-            const int First = 3; // lines of the main sentence
-            int y = 80;
-            for (int i = 0; i < lines.Length; i++)
-            {
-                bool main = i < First;
-                if (i == First) y += 12; else if (i == First + 1 || i == First + 3) y += 10;
-                Say(g, lines[i], main ? head : plain, main ? Color.White : i == First ? Panel.Green : Panel.Dim, new RectangleF(M, y, W - 2 * M, main ? 25 : 24), StringAlignment.Near);
-                y += main ? 25 : 24;
-            }
-            Panel.Fill(g, hot == 1 ? Color.White : Panel.Green, Ok);
-            Say(g, L.T("GOT IT", "ПОНЯТНО"), key, Color.Black, Ok, StringAlignment.Center);
+            int y = First;
+            foreach (string s in main) y = Line(g, s, 17, true, Color.White, y, Tall);
+            y = Line(g, which, 16, false, Panel.Green, y + 12, Row);
+            y += 10; foreach (string s in why) y = Line(g, s, 16, false, Panel.Dim, y, Row);
+            Line(g, also, 16, false, Panel.Dim, y + 10, Row);
+            Panel.Fill(g, hot == 1 ? Color.White : Panel.Green, ok);
+            Say(g, L.T("GOT IT", "ПОНЯТНО"), 17, true, Color.Black, ok, StringAlignment.Center);
         }
     }
 
@@ -529,7 +509,7 @@ namespace BladeBoss
         {
             try { mode = (Mode)Enum.Parse(typeof(Mode), File.ReadAllText(ModeFile).Trim()); } catch (Exception) { }
             if (!Enum.IsDefined(typeof(Mode), mode) || mode == Mode.Work) mode = Mode.Auto; // a long task does not survive a restart
-            try { string l = File.ReadAllText(LanguageFile).Trim(); if (l == "ru" || l == "en") L.Ru = l == "ru"; } catch (Exception) { }
+            try { L.Code = File.ReadAllText(LanguageFile).Trim(); } catch (Exception) { } // the choice from the menu, otherwise the language of Windows
             if (Machine.Untested) AskUntested();
             for (int i = 0; i < 4; i++) gpuLevel[i] = Profile.DefaultGpu((Mode)i);
             try { string g = File.ReadAllText(GpuFile).Trim(); for (int i = 0; i < 4; i++) if (g[i] >= '0' && g[i] <= '2') gpuLevel[i] = (byte)(g[i] - '0'); } catch (Exception) { }
@@ -638,9 +618,15 @@ namespace BladeBoss
                 menu.Items.Add(items[i]);
             }
             menu.Items.Add(new ToolStripSeparator());
-            ToolStripMenuItem en = new ToolStripMenuItem("English", null, delegate { Speak(false); }), ru = new ToolStripMenuItem("Русский", null, delegate { Speak(true); });
-            en.Checked = !L.Ru; ru.Checked = L.Ru;
-            menu.Items.Add(new ToolStripMenuItem("Language / Язык", null, en, ru));
+            ToolStripMenuItem language = new ToolStripMenuItem(L.Code == "en" ? "Language" : "Language / " + L.T("Language", "Язык")); // the English word stays: the way back from a language you can't read
+            for (int i = 0; i < L.Codes.Length; i++)
+            {
+                string code = L.Codes[i];
+                ToolStripMenuItem one = new ToolStripMenuItem(L.Names[i], null, delegate { Speak(code); });
+                one.Checked = code == L.Code;
+                language.DropDownItems.Add(one);
+            }
+            menu.Items.Add(language);
             menu.Items.Add(L.T("Exit", "Выход"), null, delegate { Quit(); });
             icon.ContextMenuStrip = menu;
             if (old != null) panel.BeginInvoke((Action)old.Dispose); // it is still handling the click
@@ -685,12 +671,14 @@ namespace BladeBoss
 
         void OpenUpdatePage() { try { using (Process.Start(Updates.Page)) { } } catch (Exception e) { Log("browser: " + e.Message); } }
 
-        void Speak(bool russian)
+        void Speak(string code)
         {
-            L.Ru = russian;
-            Write(LanguageFile, russian ? "ru" : "en");
+            L.Code = code;
+            Write(LanguageFile, code);
             BuildMenu();
             Refresh(view.Load);
+            panel.Invalidate();
+            if (notice != null) { notice.Dispose(); notice = null; ShowNotice(); } // again in the new language; closed by the program, so not remembered
         }
 
         static PerformanceCounter Counter(string set, string name, string instance)
@@ -936,8 +924,8 @@ namespace BladeBoss
                 : view.Hot ? L.T("Hot, fans at full speed", "Горячо, вентиляторы на полную")
                 : !mains ? L.T("On battery, no boost", "От батареи, без разгона")
                 : test == null ? ""
-                : testCard == 1 ? L.T("Test: goal " + GameLoad.Goal + " FPS", "Тест: цель " + GameLoad.Goal + " FPS")
-                : testCard == 2 ? L.T("Test: CPU only, goal " + GameLoad.Goal + " FPS", "Тест: только процессор, цель " + GameLoad.Goal + " FPS") : L.T("Test...", "Тест...");
+                : testCard == 1 ? string.Format(L.T("Test: goal {0} FPS", "Тест: цель {0} FPS"), GameLoad.Goal)
+                : testCard == 2 ? string.Format(L.T("Test: CPU only, goal {0} FPS", "Тест: только процессор, цель {0} FPS"), GameLoad.Goal) : L.T("Test...", "Тест...");
             for (int i = 0; i < items.Length; i++) items[i].Checked = (int)mode == i;
             string tip = Name(mode) + ": " + (view.Temp > 0 ? view.Temp + "°C, " : "") + L.T("CPU ", "ЦП ") + load + "%" + (view.Watts < 0 ? "" : string.Format(", {0:0} ", view.Watts) + L.T("W", "Вт"));
             icon.Text = view.Error ? L.T("Blade Boss: error", "Blade Boss: есть ошибка") : tip;

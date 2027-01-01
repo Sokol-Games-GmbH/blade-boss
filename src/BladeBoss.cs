@@ -24,13 +24,28 @@ using Microsoft.Win32.SafeHandles;
 namespace BladeBoss
 {
     // The only place with the version number: window, exe properties, `blade-cli version`, tools/release.sh.
-    static class App { public const string Version = "1.4.1"; }
+    static class App { public const string Version = "1.5.0"; }
 
-    // Interface language: Russian on a Russian Windows, English everywhere else, or the choice from the tray menu.
+    // Interface language: the language of Windows if the program speaks it, English everywhere else, or the choice from the tray menu.
     static class L
     {
-        public static bool Ru = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "ru";
-        public static string T(string en, string ru) { return Ru ? ru : en; }
+        public static readonly string[] Codes = { "en", "ru", "de", "fr", "es", "pt", "zh", "ja", "ko" };
+        public static readonly string[] Names = { "English", "Русский", "Deutsch", "Français", "Español", "Português", "中文", "日本語", "한국어" };
+        static readonly string[] numbers = { "en-US", "ru-RU", "de-DE", "fr-FR", "es-ES", "pt-BR", "zh-CN", "ja-JP", "ko-KR" };
+        static int now = Of(System.Globalization.CultureInfo.CurrentUICulture);
+
+        public static string Code { get { return Codes[now]; } set { int i = Array.IndexOf(Codes, value); if (i >= 0) now = i; } } // an unknown code changes nothing
+        public static IFormatProvider Numbers { get { return System.Globalization.CultureInfo.GetCultureInfo(numbers[now]); } } // 4.4 or 4,4
+
+        // The Chinese here is Simplified. A Windows in Traditional Chinese starts in English, the menu still offers 中文.
+        public static int Of(System.Globalization.CultureInfo c)
+        {
+            if (c.TwoLetterISOLanguageName == "zh" && (c.Name.IndexOf("Hant") >= 0 || c.Name.EndsWith("-TW") || c.Name.EndsWith("-HK") || c.Name.EndsWith("-MO"))) return 0;
+            return Math.Max(0, Array.IndexOf(Codes, c.TwoLetterISOLanguageName));
+        }
+
+        // English is the key, Russian stands next to it, the other languages are in Texts.cs.
+        public static string T(string en, string ru) { return now == 0 ? en : now == 1 ? ru : Texts.Of(en, now - 2); }
     }
 
     sealed class Model
@@ -1516,6 +1531,12 @@ namespace BladeBoss
             Check("the chipset: both kinds, only valid numbers", Board.Chipset(0x80000231, 2) == 49 && Board.Chipset(0x31, 2) < 0 && Board.Chipset(244, 1) == 72 && Board.Chipset(0x3FF, 2) < 0);
             int[] cells = new int[16]; cells[0] = 1000; cells[1] = 72; cells[2] = 2; cells[3] = 60; cells[4] = 58; int[] seen = Board.Parse(cells, 3000);
             Check("sensors: chipset and sticks arrive, old numbers don't", seen.Length == 3 && seen[0] == 72 && seen[2] == 58 && Board.Parse(cells, 60000) == null && Board.Parse(cells, 0) == null);
+            string misfit = Texts.Misfit();
+            Check("every text is whole and fits its place in every language" + (misfit == null ? "" : ": " + misfit), misfit == null);
+            System.Globalization.CultureInfo tw = new System.Globalization.CultureInfo("zh-TW"), cn = new System.Globalization.CultureInfo("zh-CN"), br = new System.Globalization.CultureInfo("pt-BR"), it = new System.Globalization.CultureInfo("it-IT");
+            Check("Windows in a known language starts in it, any other in English", L.Codes[L.Of(cn)] == "zh" && L.Codes[L.Of(br)] == "pt" && L.Of(it) == 0 && L.Of(tw) == 0);
+            string spoken = L.Code; L.Code = "de"; string none = "a text nobody translated"; bool german = L.T("Exit", "Выход") != "Exit" && L.T(none, "") == none; L.Code = "xx"; german &= L.Code == "de"; L.Code = spoken;
+            Check("a language from the menu is spoken, an unknown code is ignored, a text without a row stays English", german);
             Check("1.10.0 is newer than 1.9.0", Updates.Newer("1.10.0", "1.9.0"));
             Check("the same, an older and a broken version are not updates", !Updates.Newer("1.0.0", "1.0.0") && !Updates.Newer("0.9.9", "1.0.0") && !Updates.Newer("", "1.0.0"));
             Check("the release answer is read", Updates.Parse("{\"url\":\"x\",\"tag_name\": \"v1.2.3\",\"body\":\"\\\"tag_name\\\":\\\"v9.9.9\\\"\"}") == "1.2.3" && Updates.Parse("<html>") == "");

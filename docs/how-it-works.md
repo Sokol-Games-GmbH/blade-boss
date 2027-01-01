@@ -275,6 +275,11 @@ If the global "Power management mode" of the driver is "Prefer maximum performan
 - The window is drawn by hand in units of 420 x 756 and scaled to the screen it is on (`Panel.Rescale`), so it stays sharp when it moves
   between screens. On a low screen it shrinks to fit. No text is smaller than 14 units.
 - The line above "Start with Windows" stays empty until something needs attention: heat, battery, an error.
+- Texts: English is the key and Russian stands next to it in the code (`L.T`), the other seven languages are rows of `src/Texts.cs`.
+  A text without a row stays English. The window does not wrap or shrink text, so `blade-cli selftest` measures every text of every
+  language against its place (`Texts.Misfit`), and `tools/release.sh` looks for a row for every text of the code.
+- Chinese, Japanese and Korean words are drawn in the font of their language (`Faces.Of`), the numbers stay in Segoe UI.
+  The Chinese is Simplified: a Windows in Traditional Chinese starts in English.
 - "avg" next to the CPU watts in the window is the usual power under a full load, the same number as in README. It is not a limit, see below.
 - The memory of the graphics card: the clock comes from NVML. NVML gives no memory temperature for laptop cards, so it comes from `nvapi64.dll`
   (call `0x65FE3AAD`, not documented by NVIDIA; number and sensor places as in [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor)).

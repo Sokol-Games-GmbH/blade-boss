@@ -1,7 +1,8 @@
 # Changelog
 
-## 1.4.1
+## 1.5.0
 
+- Seven more languages: German, French, Spanish, Portuguese, Chinese (Simplified), Japanese and Korean. The app follows the Windows language, or you choose one in the tray menu
 - At the first start a short notice asks you to close the other programs that control the power and the fans, like Razer Synapse or ThrottleStop. It is shown once, also after an update
 
 ## 1.4.0
